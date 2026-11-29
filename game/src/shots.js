@@ -60,13 +60,16 @@ export function stageShot(name, { camera, player, hud, world, island, interactio
     const standing = planks[0] ?? { x: row.x, y: -1, z: row.z };
     player.place(standing.x + 0.5, 0.02, standing.z + 0.5, -Math.PI / 2, -0.28);
 
-    // A little above and behind the boots, so the planks, the splitting board and the islet all read.
+    // High enough and far enough back that the island rim, the whole plank bridge and the islet
+    // with its beam all sit in one frame.
     const focus = world.islet.beacon;
-    camera.position.set(standing.x + 0.5 - 2.2, 3.4, standing.z + 0.5 - 2.2);
-    camera.lookAt(new THREE.Vector3(focus.x, 1.0, focus.z));
+    camera.position.set(standing.x + 0.5 - 4, 5.4, standing.z + 0.5 - 3.7);
+    camera.lookAt(new THREE.Vector3(focus.x, 1.4, focus.z));
 
+    // The plank at the player's boots is already splitting, and so is the far end of the bridge.
     const crack = planks[planks.length - 1];
     if (crack) crumble.previewCrack(crack.x, crack.y, crack.z, 4);
+    if (planks[0]) crumble.previewCrack(planks[0].x, planks[0].y, planks[0].z, 3);
 
     inventory.stage({
       counts: { [GRASS]: 9, [WOOD]: 3, [STONE]: 6, [PLANK]: 14, [CRYSTAL]: 2 },
@@ -82,9 +85,10 @@ export function stageShot(name, { camera, player, hud, world, island, interactio
   if (name === 'end') {
     // Standing on the islet before the beacon, the beacon lit, and the WIN screen over the scene.
     player.place(18, 0.02, 2.6, Math.atan2(-(19.5 - 18), -(0.5 - 2.6)), -0.1);
-    // A wide view of the whole islet, the lit pillar and its beam.
-    camera.position.set(12.5, 6.8, 10.5);
-    camera.lookAt(new THREE.Vector3(19.5, 2.2, 0.5));
+    // A wide view of the whole islet, the lit pillar and its beam, set low enough that the Win
+    // title sits above the light and the tally card sits below the rock.
+    camera.position.set(9.5, 8.2, 16);
+    camera.lookAt(new THREE.Vector3(19.5, 5.2, 0.5));
     inventory.stage({
       counts: { [GRASS]: 5, [WOOD]: 2, [STONE]: 8, [PLANK]: 11, [CRYSTAL]: 4 },
       score: 200,
@@ -101,8 +105,10 @@ export function stageShot(name, { camera, player, hud, world, island, interactio
   // left, the islet and its beam standing clear to the right, and the rim giving way: two blocks
   // caught mid-crack and one tumbling off the east edge.
   player.place(0.5, 0.01, 5.5, 0, 0);
-  camera.position.set(11.5, 7.8, 26);
-  camera.lookAt(new THREE.Vector3(5, 0.6, -1));
+  // A step right and back from the old cover view, so the islet is not clipped by the frame and
+  // the beam rises clear of the title into the dark of the sky.
+  camera.position.set(14, 9.2, 30);
+  camera.lookAt(new THREE.Vector3(9, 1.4, 0));
 
   // Cracks on the near rim, where the tiles are large enough to see, and on the east rim toward
   // the islet; one block has just let go of the near edge and hangs in the air.
