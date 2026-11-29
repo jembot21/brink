@@ -70,7 +70,7 @@ function overlapsPlayer(position, x, y, z) {
 }
 
 /** The block highlight, the crack overlay and the two edits that change the world. */
-export function createInteraction({ world, camera, scene, art, inventory, player, remesh, onPlace = () => {} }) {
+export function createInteraction({ world, camera, scene, art, inventory, player, remesh, onPlace = () => {}, onMine = () => {}, onBreak = () => {} }) {
   const outline = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004)),
     new THREE.LineBasicMaterial({ color: 0xf3efe6, transparent: true, opacity: 0.55, depthWrite: false }),
@@ -98,6 +98,7 @@ export function createInteraction({ world, camera, scene, art, inventory, player
   let target = null;
   let progress = 0;
   let placeTimer = 0;
+  let mineTimer = 0;
   let stagedStage = -1;
 
   function showOutline(block) {
@@ -159,6 +160,11 @@ export function createInteraction({ world, camera, scene, art, inventory, player
     if (mine) {
       const kind = world.blockAt(hit.x, hit.y, hit.z);
       const hardness = BLOCKS[kind]?.hardness ?? 1;
+      mineTimer -= dt;
+      if (mineTimer <= 0) {
+        onMine(hit.x, hit.y, hit.z, kind);
+        mineTimer = 0.16;
+      }
       progress += dt;
       const fraction = Math.min(1, progress / hardness);
       const stage = Math.min(BUILD.crackStages - 1, Math.floor(fraction * BUILD.crackStages));
@@ -167,13 +173,16 @@ export function createInteraction({ world, camera, scene, art, inventory, player
         world.setBlock(hit.x, hit.y, hit.z, AIR);
         inventory.mined(kind);
         remesh();
+        onBreak(kind);
         progress = 0;
+        mineTimer = 0;
         target = null;
         hide();
         return null;
       }
     } else {
       progress = 0;
+      mineTimer = 0;
       showCracks(null);
     }
 
@@ -188,6 +197,7 @@ export function createInteraction({ world, camera, scene, art, inventory, player
     target = null;
     progress = 0;
     placeTimer = 0;
+    mineTimer = 0;
     stagedStage = -1;
     hide();
   }

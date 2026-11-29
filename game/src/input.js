@@ -8,12 +8,14 @@ const LEFT = ['KeyA', 'ArrowLeft'];
 const RIGHT = ['KeyD', 'ArrowRight'];
 const SPRINT = ['ShiftLeft', 'ShiftRight'];
 const DIGITS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'];
+const MUTE = 'KeyM';
 
 export function createInput(canvas, doc = document) {
   const keys = new Set();
   const lockListeners = [];
   const selectListeners = [];
   const cycleListeners = [];
+  const muteListeners = [];
   let lookX = 0;
   let lookY = 0;
   let jumpQueued = false;
@@ -31,6 +33,9 @@ export function createInput(canvas, doc = document) {
     const digit = DIGITS.indexOf(event.code);
     if (digit !== -1) {
       for (const listener of selectListeners) listener(digit);
+    }
+    if (event.code === MUTE) {
+      for (const listener of muteListeners) listener();
     }
     keys.add(event.code);
   }
@@ -107,6 +112,9 @@ export function createInput(canvas, doc = document) {
     },
     onCycle(listener) {
       cycleListeners.push(listener);
+    },
+    onMute(listener) {
+      muteListeners.push(listener);
     },
     /** The walk direction this frame, `forward` and `right` in [-1, 1], plus whether sprinting. */
     move() {

@@ -81,11 +81,21 @@ export const PLAYER = {
 };
 
 export const SKY = {
-  zenith: 0x2a4a7d,
-  horizon: 0xf6c79b,
+  zenith: 0x243f6e,
+  horizon: 0xffb173,
   /** What the sky falls to below the horizon: the void under the island. */
-  abyss: 0x0d1220,
-  fog: 0xcbb3a8,
-  fogNear: 80,
-  fogFar: 300,
+  abyss: 0x090c16,
+  fog: 0xd8ae92,
+  fogNear: 62,
+  fogFar: 250,
+  /** Where the low sun sits, as a direction from the camera: low, ahead and to the left. */
+  sunDir: { x: -0.82, y: 0.12, z: -0.56 },
+  /** How strongly the sky glows around the sun. */
+  sunGlow: 0.8,
+};
+
+/** The synth's master volume and the length of the noise buffer it draws from. */
+export const SOUND = {
+  master: 0.1,
+  noiseSeconds: 1,
 };

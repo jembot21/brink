@@ -23,6 +23,17 @@ function bridgeRow(island) {
   return best;
 }
 
+/** The surface block nearest the camera (+z) in one column, or null over the void. */
+function nearRim(island, x) {
+  const half = ISLAND.size / 2;
+  const ix = x + half;
+  for (let iz = ISLAND.size - 1; iz >= 0; iz -= 1) {
+    if (island.cellAt(ix, island.surfaceLayer, iz) === AIR) continue;
+    return iz - half;
+  }
+  return null;
+}
+
 /** Lay planks from the east rim toward the islet at ground level; returns where the bridge starts. */
 function layBridge(world, island) {
   const row = bridgeRow(island);
@@ -86,13 +97,26 @@ export function stageShot(name, { camera, player, hud, world, island, interactio
     return;
   }
 
-  // 'start' (and any unknown name): the island and the islet under the title card.
+  // 'start' (and any unknown name): the cover. A three-quarter dusk vista with the island to the
+  // left, the islet and its beam standing clear to the right, and the rim giving way: two blocks
+  // caught mid-crack and one tumbling off the east edge.
   player.place(0.5, 0.01, 5.5, 0, 0);
-  camera.position.set(3, 7, 26);
-  camera.lookAt(new THREE.Vector3(6, -2.5, 0));
+  camera.position.set(11.5, 7.8, 26);
+  camera.lookAt(new THREE.Vector3(5, 0.6, -1));
+
+  // Cracks on the near rim, where the tiles are large enough to see, and on the east rim toward
+  // the islet; one block has just let go of the near edge and hangs in the air.
+  const nearZ = nearRim(island, -5);
+  if (nearZ !== null) crumble.previewCrack(-5, -1, nearZ, 4);
+  const nextZ = nearRim(island, -3);
+  if (nextZ !== null) crumble.previewCrack(-3, -1, nextZ, 2);
+  const rim = bridgeRow(island);
+  crumble.previewCrack(rim.x, -1, rim.z, 3);
+  crumble.previewFall(-4, -2.6, (nearZ ?? 6) + 1.6, GRASS, 0.2);
+
   inventory.stage({ counts: { [GRASS]: 0, [WOOD]: 0, [STONE]: 0, [PLANK]: 0, [CRYSTAL]: 0 }, score: 0, selected: 0 });
   run.stage({ elapsed: 0, blocksPlaced: 0 });
   beacon.setLit(false);
   interaction.preview(null);
-  hud.showTitle();
+  hud.showCover();
 }

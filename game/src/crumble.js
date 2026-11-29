@@ -19,7 +19,7 @@ function hash(x, y, z) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-export function createCrumble({ world, scene, art, seed, onFall = () => {}, onRemesh = () => {} }) {
+export function createCrumble({ world, scene, art, seed, onFall = () => {}, onCrack = () => {}, onRemesh = () => {} }) {
   const random = createRandom((seed ^ 0x9e3779b9) >>> 0);
   const timers = new Map();
   const overlays = [];
@@ -157,8 +157,17 @@ export function createCrumble({ world, scene, art, seed, onFall = () => {}, onRe
         changed = true;
         continue;
       }
-      if (!timer.cracking) timer.cracking = true;
-      takeOverlay(timer.x, timer.y, timer.z, Math.floor(progress * CRACK_STAGES));
+      const stage = Math.min(CRACK_STAGES - 1, Math.floor(progress * CRACK_STAGES));
+      if (!timer.cracking) {
+        timer.cracking = true;
+        timer.lastStage = -1;
+      }
+      // One tick per step of the crack, so the warning quickens as the block gives way.
+      if (stage !== timer.lastStage) {
+        timer.lastStage = stage;
+        onCrack(timer.x, timer.y, timer.z, stage);
+      }
+      takeOverlay(timer.x, timer.y, timer.z, stage);
     }
 
     // Falling blocks tumble down and out of sight, then leave the scene for good.
@@ -181,6 +190,16 @@ export function createCrumble({ world, scene, art, seed, onFall = () => {}, onRe
   function previewCrack(x, y, z, stage = 2) {
     staged.set(key(x, y, z), true);
     takeOverlay(x, y, z, stage);
+  }
+
+  /** Stage a block caught mid-tumble, frozen where it fell, for the cover screenshot. */
+  function previewFall(x, y, z, kind, drop = 0.85) {
+    spawnFalling(x, y, z, kind);
+    const mesh = falling[falling.length - 1];
+    mesh.position.y -= drop;
+    mesh.rotation.set(0.42, 0.2, 0.68);
+    mesh.userData.vy = 0;
+    return mesh;
   }
 
   function clearPreview() {
@@ -206,6 +225,7 @@ export function createCrumble({ world, scene, art, seed, onFall = () => {}, onRe
   return {
     update,
     previewCrack,
+    previewFall,
     clearPreview,
     reset,
     /** The crack stage of a block that is giving way, or -1 while it waits. For tests and staging. */

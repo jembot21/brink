@@ -20,8 +20,10 @@ import { createHud } from './hud.js';
 import { createBlockArt } from './textures.js';
 import { createInventory } from './inventory.js';
 import { createInteraction, raycastBlocks } from './interaction.js';
+import { createSound } from './sound.js';
+import { createSkyDressing } from './skyDressing.js';
 import { stageShot } from './shots.js';
-import { BLOCKS, HOTBAR } from './blocks.js';
+import { BLOCKS, CRYSTAL, HOTBAR } from './blocks.js';
 
 const MAX_FRAME = 0.25;
 const MAX_STEPS = 8;
@@ -36,6 +38,9 @@ const island = createIsland(seed);
 const islet = createIslet();
 const world = createWorld(island, islet);
 const { scene, camera, renderer } = createScene(document.getElementById('scene'));
+const dressing = createSkyDressing();
+scene.add(dressing.group);
+const sound = createSound();
 
 const islandMesh = createIslandMesh(island, art, 'island');
 const isletMesh = createIslandMesh(islet, art, 'islet');
@@ -55,16 +60,21 @@ function remesh() {
 
 // A short, decaying camera shake when a block lets go near the player.
 const shake = { amount: 0 };
-// The simulation only runs while the player is actually in the run: the title card and the end
-// screens hold the world still, so the clock and the crumbling edge wait for the player.
+// The simulation only runs while the player is actually in the run: the title card, the pause card
+// and the end screens hold the world still, so the clock and the crumbling edge wait for the player.
 let active = false;
+let paused = false;
+// Has the player ever been locked in? Losing the mouse only means "paused" after a run has started.
+let hasPlayed = false;
 
 const crumble = createCrumble({
   world,
   scene,
   art,
   seed,
+  onCrack: (x, y, z, stage) => sound.crack(stage),
   onFall(x, y, z) {
+    sound.fall();
     const dx = x + 0.5 - player.position.x;
     const dy = y + 0.5 - player.position.y;
     const dz = z + 0.5 - player.position.z;
@@ -84,7 +94,12 @@ const interaction = createInteraction({
   inventory,
   player,
   remesh,
-  onPlace: () => run.notePlaced(),
+  onPlace: () => {
+    run.notePlaced();
+    sound.place();
+  },
+  onMine: () => sound.mine(),
+  onBreak: (kind) => (kind === CRYSTAL ? sound.chime() : sound.break()),
 });
 
 let run = createRun({
@@ -96,17 +111,52 @@ let run = createRun({
   interaction,
   remesh,
   onEnd(kind) {
-    if (kind === 'win') beacon.setLit(true);
+    if (kind === 'win') {
+      beacon.setLit(true);
+      sound.win();
+    } else {
+      sound.lose();
+    }
     if (document.pointerLockElement) document.exitPointerLock();
   },
   onRestart() {
     beacon.setLit(false);
     shake.amount = 0;
+    paused = false;
     active = false;
+    hasPlayed = false;
   },
 });
 
 hud.onRestart(() => run.restart());
+
+/** Hold the run still: the overlay, and the clock and crumble stop with it. */
+function enterPause() {
+  if (paused || run.state !== 'running') return;
+  paused = true;
+  hud.showPause();
+}
+
+/** Back into the run; the pointer lock does the real resuming. */
+function resumeFromPause() {
+  paused = false;
+  hud.hidePause();
+  if (run.state === 'running') hud.showPlaying();
+}
+
+hud.onPauseResume(() => {
+  sound.unlock();
+  const request = renderer.domElement.requestPointerLock();
+  // A refused lock leaves the pause card up; the click can simply be repeated.
+  if (request && typeof request.catch === 'function') request.catch(() => {});
+});
+
+hud.onPauseRestart(() => {
+  hasPlayed = false;
+  paused = false;
+  hud.hidePause();
+  run.restart();
+});
 
 function applyShake(dt) {
   if (shake.amount <= 0) return;
@@ -137,16 +187,19 @@ function runShot(name) {
 function runGame() {
   const input = createInput(renderer.domElement);
   input.onLockChange((locked) => {
-    if (run.state !== 'running') {
-      active = false;
+    if (locked) {
+      hasPlayed = true;
+      active = run.state === 'running';
+      if (active) resumeFromPause();
       return;
     }
-    active = locked;
-    if (locked) hud.showPlaying();
-    else hud.showTitle('click to return to the island');
+    active = false;
+    // Esc, or any lost pointer lock, mid-run is a pause, not a fall back to the title.
+    if (hasPlayed && run.state === 'running') enterPause();
   });
   input.onSelect((index) => inventory.select(index));
   input.onCycle((step) => inventory.cycle(step));
+  input.onMute(() => sound.toggleMute());
   hud.showTitle();
 
   let last = performance.now();
@@ -157,8 +210,11 @@ function runGame() {
     const frameTime = Math.min((now - last) / 1000, MAX_FRAME);
     last = now;
 
-    // A fall, a win or a released mouse freezes the run: the clock and the crumble wait.
-    if (run.state !== 'running' || !active) {
+    // The sky keeps breathing while the run is held, but the clock and the crumble do not.
+    dressing.update(frameTime);
+
+    // A fall, a win, a pause or a released mouse freezes the run: the clock and the crumble wait.
+    if (run.state !== 'running' || paused || !active) {
       player.applyCamera(camera);
       renderer.render(scene, camera);
       return;
@@ -216,6 +272,27 @@ if (params.get('debug')) {
     HOTBAR,
     raycastBlocks,
     remesh,
+    sound,
+    dressing,
+    pause: {
+      enter: enterPause,
+      resume: resumeFromPause,
+      get active() {
+        return paused;
+      },
+    },
+    // A headless hook: advance the simulation without pointer lock, unless the run is paused.
+    advance(seconds) {
+      let left = Math.max(0, seconds);
+      while (left > 0 && run.state === 'running' && !paused) {
+        const dt = Math.min(left, 1 / 60);
+        interaction.update(dt, { mine: false, place: false });
+        crumble.update(dt);
+        run.update(dt);
+        left -= dt;
+      }
+      return run.elapsed;
+    },
   };
 }
 

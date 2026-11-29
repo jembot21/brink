@@ -28,19 +28,65 @@
   }
 
   #title {
-    position: absolute; left: 50%; top: 24%; transform: translate(-50%, -50%);
+    position: absolute; left: 50%; top: 23%; transform: translate(-50%, -50%);
     text-align: center; padding: 2.4rem 3.2rem; text-shadow: var(--shadow);
   }
   #title h1 {
-    margin: 0; font-size: clamp(2.8rem, 9vw, 6rem); letter-spacing: 0.32em; font-weight: 600;
-    padding-left: 0.32em; color: var(--ink);
+    margin: 0; font-size: clamp(4rem, 12.5vw, 9rem); letter-spacing: 0.1em; font-weight: 800;
+    line-height: 0.92; padding-left: 0.1em; color: #fff8ea;
+    text-shadow: 0 4px 0 rgba(61, 32, 24, 0.32), 0 0 46px rgba(255, 183, 115, 0.42),
+      0 8px 36px rgba(5, 8, 16, 0.9);
   }
-  #title .tagline { margin: 0.6rem 0 0; color: var(--dim); letter-spacing: 0.18em; font-size: 0.8rem; }
+  #title .hook {
+    margin: 0.95rem 0 0; color: rgba(255, 246, 232, 0.94); letter-spacing: 0.14em;
+    font-size: clamp(0.78rem, 1.35vw, 1.02rem); text-transform: uppercase;
+    text-shadow: 0 2px 14px rgba(5, 8, 16, 0.9);
+  }
   #title .prompt {
-    margin: 2rem 0 0; font-size: 0.85rem; letter-spacing: 0.14em; text-transform: uppercase;
-    color: var(--ink); animation: breathe 2.6s ease-in-out infinite;
+    margin: 1.7rem 0 0; font-size: 0.78rem; letter-spacing: 0.16em; text-transform: uppercase;
+    color: rgba(243, 239, 230, 0.8); animation: breathe 2.6s ease-in-out infinite;
   }
   @keyframes breathe { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+
+  /* The cover layout: the start screenshot carries the title, the hook and the goal line only.
+     A soft top shade keeps the type legible over the dusk sky. */
+  #hud.cover #status, #hud.cover #hotbar, #hud.cover #prompt { display: none; }
+  #hud.cover #title { top: 26%; }
+  #hud.cover::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 0; height: 46%; pointer-events: none;
+    background: linear-gradient(180deg, rgba(7, 10, 19, 0.55), rgba(7, 10, 19, 0.16) 58%,
+      rgba(7, 10, 19, 0));
+  }
+
+  /* Paused: the run is held still behind a translucent card, with the two ways back in. */
+  #pause {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at 50% 45%, rgba(10, 14, 24, 0.4), rgba(5, 8, 15, 0.84));
+    pointer-events: auto; text-shadow: var(--shadow);
+  }
+  .pause-card {
+    display: flex; flex-direction: column; align-items: center; gap: 0.8rem;
+    padding: 1.9rem 2.6rem 2rem; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 4px; box-shadow: var(--shadow); backdrop-filter: blur(5px); text-align: center;
+  }
+  #pause-kicker {
+    font-size: 0.58rem; letter-spacing: 0.42em; padding: 0.28rem 0.85rem 0.28rem 1.2rem;
+    border: 1px solid var(--line); border-radius: 999px; color: var(--dim);
+  }
+  .pause-card h2 {
+    margin: 0; font-size: clamp(1.5rem, 3.2vw, 2.2rem); font-weight: 700; letter-spacing: 0.16em;
+    padding-left: 0.16em; color: var(--ink);
+  }
+  .pause-card p { margin: 0; font-size: 0.7rem; letter-spacing: 0.14em; color: var(--dim); }
+  .pause-actions { display: flex; gap: 0.7rem; margin-top: 0.5rem; }
+  .pause-actions button {
+    font: inherit; font-size: 0.7rem; letter-spacing: 0.18em; text-transform: uppercase;
+    padding: 0.6rem 1.5rem; border-radius: 3px; cursor: pointer;
+  }
+  #pause-resume { color: #0d1220; background: var(--ink); border: 1px solid var(--ink); }
+  #pause-resume:hover { background: #ffffff; }
+  #pause-restart { color: var(--ink); background: transparent; border: 1px solid var(--line); }
+  #pause-restart:hover { border-color: var(--ink); }
 
   #status {
     position: absolute; left: 1.6rem; top: 1.3rem; display: flex; align-items: baseline; gap: 1.4rem;
@@ -154,9 +200,20 @@
       <button id="end-restart" type="button">Restart the run</button>
     </div>
   </div>
+  <div id="pause" class="gone">
+    <div class="pause-card">
+      <span id="pause-kicker">PAUSED</span>
+      <h2>the island waits</h2>
+      <p>the clock is stopped and the edge holds still</p>
+      <div class="pause-actions">
+        <button id="pause-resume" type="button">Resume</button>
+        <button id="pause-restart" type="button">Restart</button>
+      </div>
+    </div>
+  </div>
   <div id="title">
     <h1>BRINK</h1>
-    <p class="tagline">a floating island at the edge of the void</p>
+    <p class="hook">The island crumbles. Reach the beacon.</p>
     <p id="prompt" class="prompt">click to step onto the island</p>
   </div>
   <p id="hint" class="gone"></p>

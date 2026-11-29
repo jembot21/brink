@@ -25,6 +25,7 @@ const END_COPY = {
 };
 
 export function createHud(doc = document, art) {
+  const hudEl = doc.getElementById('hud');
   const title = doc.getElementById('title');
   const prompt = doc.getElementById('prompt');
   const crosshair = doc.getElementById('crosshair');
@@ -41,6 +42,9 @@ export function createHud(doc = document, art) {
   const endSub = doc.getElementById('end-sub');
   const endStats = doc.getElementById('end-stats');
   const endRestart = doc.getElementById('end-restart');
+  const pause = doc.getElementById('pause');
+  const pauseResume = doc.getElementById('pause-resume');
+  const pauseRestart = doc.getElementById('pause-restart');
 
   const slots = HOTBAR.map((kind, index) => {
     const slot = doc.createElement('div');
@@ -71,6 +75,8 @@ export function createHud(doc = document, art) {
 
   let inventory = null;
   let restartHandler = null;
+  let resumeHandler = null;
+  let pauseRestartHandler = null;
 
   function refresh() {
     if (!inventory) return;
@@ -84,6 +90,12 @@ export function createHud(doc = document, art) {
 
   endRestart.addEventListener('click', () => {
     if (restartHandler) restartHandler();
+  });
+  pauseResume.addEventListener('click', () => {
+    if (resumeHandler) resumeHandler();
+  });
+  pauseRestart.addEventListener('click', () => {
+    if (pauseRestartHandler) pauseRestartHandler();
   });
 
   return {
@@ -100,6 +112,7 @@ export function createHud(doc = document, art) {
     },
     /** Not locked in: the title card waits for a click. The tally stays visible. */
     showTitle(promptText = 'click to step onto the island') {
+      hudEl.classList.remove('cover');
       title.classList.remove('gone');
       prompt.textContent = promptText;
       crosshair.classList.add('gone');
@@ -107,10 +120,17 @@ export function createHud(doc = document, art) {
       goal.classList.remove('gone');
       status.classList.remove('gone');
       hotbar.classList.remove('gone');
+      pause.classList.add('gone');
       refresh();
     },
+    /** The start screenshot's layout: the title and the goal line, without the empty run tally. */
+    showCover(promptText = 'click to step onto the island') {
+      this.showTitle(promptText);
+      hudEl.classList.add('cover');
+    },
     /** Locked in: the title goes, the crosshair, controls line and goal come up. */
-    showPlaying(hintText = 'WASD move · Space jump · hold LMB mine · RMB place · 1-5 / wheel choose · Esc release the mouse') {
+    showPlaying(hintText = 'WASD move · Space jump · hold LMB mine · RMB place · 1-5 / wheel choose · Esc pause · M mute') {
+      hudEl.classList.remove('cover');
       title.classList.add('gone');
       crosshair.classList.remove('gone');
       hint.textContent = hintText;
@@ -119,7 +139,28 @@ export function createHud(doc = document, art) {
       status.classList.remove('gone');
       hotbar.classList.remove('gone');
       endscreen.classList.add('gone');
+      pause.classList.add('gone');
       refresh();
+    },
+    /** Paused mid-run: the world holds still behind a card with Resume and Restart. */
+    showPause() {
+      title.classList.add('gone');
+      crosshair.classList.add('gone');
+      hint.classList.add('gone');
+      goal.classList.add('gone');
+      status.classList.add('gone');
+      hotbar.classList.add('gone');
+      endscreen.classList.add('gone');
+      pause.classList.remove('gone');
+    },
+    hidePause() {
+      pause.classList.add('gone');
+    },
+    onPauseResume(handler) {
+      resumeHandler = handler;
+    },
+    onPauseRestart(handler) {
+      pauseRestartHandler = handler;
     },
     /** The Fall or Win screen: the run's tally and the way back in. */
     showEnd(kind, stats) {
@@ -146,12 +187,14 @@ export function createHud(doc = document, art) {
           return group;
         }),
       );
+      hudEl.classList.remove('cover');
       title.classList.add('gone');
       crosshair.classList.add('gone');
       hint.classList.add('gone');
       goal.classList.add('gone');
       status.classList.add('gone');
       hotbar.classList.add('gone');
+      pause.classList.add('gone');
       endscreen.classList.remove('gone');
       refresh();
     },
