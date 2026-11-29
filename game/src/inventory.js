@@ -43,6 +43,13 @@ export function createInventory() {
       score += BLOCKS[kind]?.score ?? 0;
       inventory.emit();
     },
+    /** Start the run over: every count and the score back to zero. */
+    reset() {
+      for (const kind of HOTBAR) counts[kind] = 0;
+      score = 0;
+      selected = 0;
+      inventory.emit();
+    },
     /** Set a whole tally at once, for the staged screenshots. */
     stage(next) {
       for (const kind of HOTBAR) {

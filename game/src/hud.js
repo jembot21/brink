@@ -1,16 +1,46 @@
-// The HUD: the title card, the crosshair, the running score and the hotbar. It builds the five slots
-// from the block palette and the generated icons, and only reads the inventory; the game state lives
-// elsewhere.
+// The HUD: the title card, the crosshair, the run tally, the goal line, the hotbar and the two end
+// screens. It builds the five slots from the block palette and the generated icons, formats the
+// clock and the Fall/Win tally, and only reads the run state; the game state lives elsewhere.
 import { BLOCKS, HOTBAR } from './blocks.js';
+
+/** `m:ss`, or `m:ss.d` when a tenth is wanted. */
+export function formatTime(seconds) {
+  const whole = Math.max(0, seconds);
+  const minutes = Math.floor(whole / 60);
+  const rest = Math.floor(whole % 60);
+  return `${minutes}:${String(rest).padStart(2, '0')}`;
+}
+
+const END_COPY = {
+  fall: {
+    kicker: 'FALL',
+    title: 'the void takes you',
+    sub: 'the island gave way beneath your feet',
+  },
+  win: {
+    kicker: 'WIN',
+    title: 'the beacon burns',
+    sub: 'you crossed the gap and lit the beacon',
+  },
+};
 
 export function createHud(doc = document, art) {
   const title = doc.getElementById('title');
   const prompt = doc.getElementById('prompt');
   const crosshair = doc.getElementById('crosshair');
   const hint = doc.getElementById('hint');
+  const goal = doc.getElementById('goal');
   const status = doc.getElementById('status');
   const scoreEl = doc.getElementById('score');
+  const timeEl = doc.getElementById('run-time');
+  const placedEl = doc.getElementById('run-placed');
   const hotbar = doc.getElementById('hotbar');
+  const endscreen = doc.getElementById('endscreen');
+  const endKicker = doc.getElementById('end-kicker');
+  const endTitle = doc.getElementById('end-title');
+  const endSub = doc.getElementById('end-sub');
+  const endStats = doc.getElementById('end-stats');
+  const endRestart = doc.getElementById('end-restart');
 
   const slots = HOTBAR.map((kind, index) => {
     const slot = doc.createElement('div');
@@ -40,6 +70,7 @@ export function createHud(doc = document, art) {
   });
 
   let inventory = null;
+  let restartHandler = null;
 
   function refresh() {
     if (!inventory) return;
@@ -51,6 +82,10 @@ export function createHud(doc = document, art) {
     }
   }
 
+  endRestart.addEventListener('click', () => {
+    if (restartHandler) restartHandler();
+  });
+
   return {
     /** Watch one inventory: every change repaints the score, counts and selected slot. */
     bind(next) {
@@ -58,25 +93,73 @@ export function createHud(doc = document, art) {
       next.onChange(refresh);
       refresh();
     },
-    /** Not locked in: the title card waits for a click. The score and hotbar stay visible. */
+    /** The clock and blocks-placed tally, updated every frame of a run. */
+    setRun({ time = 0, placed = 0 } = {}) {
+      timeEl.textContent = formatTime(time);
+      placedEl.textContent = String(placed);
+    },
+    /** Not locked in: the title card waits for a click. The tally stays visible. */
     showTitle(promptText = 'click to step onto the island') {
       title.classList.remove('gone');
       prompt.textContent = promptText;
       crosshair.classList.add('gone');
       hint.classList.add('gone');
+      goal.classList.remove('gone');
       status.classList.remove('gone');
       hotbar.classList.remove('gone');
       refresh();
     },
-    /** Locked in: the title goes, the crosshair and controls line come up. */
+    /** Locked in: the title goes, the crosshair, controls line and goal come up. */
     showPlaying(hintText = 'WASD move · Space jump · hold LMB mine · RMB place · 1-5 / wheel choose · Esc release the mouse') {
       title.classList.add('gone');
       crosshair.classList.remove('gone');
       hint.textContent = hintText;
       hint.classList.remove('gone');
+      goal.classList.remove('gone');
       status.classList.remove('gone');
       hotbar.classList.remove('gone');
+      endscreen.classList.add('gone');
       refresh();
+    },
+    /** The Fall or Win screen: the run's tally and the way back in. */
+    showEnd(kind, stats) {
+      const copy = END_COPY[kind] ?? END_COPY.fall;
+      endscreen.classList.toggle('win', kind === 'win');
+      endKicker.textContent = copy.kicker;
+      endTitle.textContent = copy.title;
+      endSub.textContent = copy.sub;
+      const rows = [
+        ['TIME', formatTime(stats.time ?? 0)],
+        ['SCORE', String(stats.score ?? 0)],
+        ['BLOCKS PLACED', String(stats.placed ?? 0)],
+        ['CRYSTALS', String(stats.crystals ?? 0)],
+      ];
+      endStats.replaceChildren(
+        ...rows.map(([label, value]) => {
+          const group = doc.createElement('div');
+          group.className = 'end-stat';
+          const term = doc.createElement('dt');
+          term.textContent = label;
+          const detail = doc.createElement('dd');
+          detail.textContent = value;
+          group.append(term, detail);
+          return group;
+        }),
+      );
+      title.classList.add('gone');
+      crosshair.classList.add('gone');
+      hint.classList.add('gone');
+      goal.classList.add('gone');
+      status.classList.add('gone');
+      hotbar.classList.add('gone');
+      endscreen.classList.remove('gone');
+      refresh();
+    },
+    hideEnd() {
+      endscreen.classList.add('gone');
+    },
+    onRestart(handler) {
+      restartHandler = handler;
     },
     refresh,
   };

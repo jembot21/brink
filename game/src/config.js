@@ -25,6 +25,43 @@ export const BUILD = {
   crackStages: 5,
 };
 
+export const CRUMBLE = {
+  /** Seconds a newly exposed block waits before the first crack shows. */
+  waitMin: 2.4,
+  waitMax: 7.2,
+  /** Seconds from the first crack to the block letting go. */
+  crackTime: 1.7,
+  /** Simultaneous crack overlays; one per block that is currently giving way. */
+  crackPool: 64,
+  /** How far a falling block drifts down per second before it is cleaned up, and its spin. */
+  fallSpeed: 6,
+  fallSpin: 1.6,
+  /** Distance from the player within which a falling block shakes the view. */
+  shakeRange: 11,
+  shakeStrength: 0.16,
+};
+
+/** The Beacon Islet: a small floating shelf east of the island, its pile, and the light above it. */
+export const ISLET = {
+  /** World x of the islet's bounding-grid near corner (its air border abuts the island). */
+  originX: 11,
+  /** World z of the islet's bounding-grid near corner. */
+  originZ: -8,
+  sizeX: 16,
+  sizeZ: 17,
+  /** World x/z of the rock's centre and its radius. */
+  centerX: 19.5,
+  centerZ: 0.5,
+  radius: 3.6,
+  /** How much each deeper layer is pulled in. */
+  taper: 0.62,
+  layers: 5,
+  /** The beacon pillar: crystal blocks standing on the islet's surface at its centre. */
+  pillar: 4,
+  /** Distance at which touching the pillar counts as lighting the beacon. */
+  reach: 2.1,
+};
+
 export const PLAYER = {
   /** Half the width and depth of the standing box, and its height. */
   halfWidth: 0.3,

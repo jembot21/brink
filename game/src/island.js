@@ -4,14 +4,20 @@
 // on the turf. Coordinates here are block coordinates: `x` in [-size/2, size/2), `y` with 0 the level
 // the grass makes with, one block per unit, `z` the same span.
 import { ISLAND } from './config.js';
+import { createRandom } from './random.js';
 import { AIR, CRYSTAL, GRASS, PLANK, STONE, WOOD, isSolid } from './blocks.js';
 
-export function createIsland(random) {
+/**
+ * `loose` marks the cells allowed to crumble: the surface layer and everything grown or built above
+ * it, plus anything the player places. The island's own underground stays put for good.
+ */
+export function createIsland(seed) {
   const { size, thickness, taper, headroom: ABOVE } = ISLAND;
   const half = size / 2;
   const height = thickness + ABOVE;
   // Layer 0 is the highest possible cell; the grass surface is layer ABOVE.
   const cells = new Uint8Array(size * size * height);
+  const loose = new Uint8Array(size * size * height);
 
   const index = (ix, ly, iz) => (ly * size + iz) * size + ix;
   const inGrid = (ix, ly, iz) => ix >= 0 && iz >= 0 && ly >= 0 && ix < size && iz < size && ly < height;
@@ -29,19 +35,35 @@ export function createIsland(random) {
     return inGrid(x + half, ABOVE - 1 - y, z + half);
   }
 
-  /** Place or clear a block. Returns false when the cell lies outside the grid. */
-  function setBlock(x, y, z, id) {
+  /**
+   * Place or clear a block. Returns false when the cell lies outside the grid. `canCrumble` marks
+   * the cell loose (player-placed blocks pass true); clearing a cell forgets the flag.
+   */
+  function setBlock(x, y, z, id, canCrumble = false) {
     const ix = x + half;
     const ly = ABOVE - 1 - y;
     const iz = z + half;
     if (!inGrid(ix, ly, iz)) return false;
-    cells[index(ix, ly, iz)] = id;
+    const at = index(ix, ly, iz);
+    cells[at] = id;
+    loose[at] = id === AIR ? 0 : canCrumble ? 1 : 0;
     return true;
+  }
+
+  /** Whether the cell at these block coordinates may crumble (false outside the grid). */
+  function isLoose(x, y, z) {
+    const ix = x + half;
+    const ly = ABOVE - 1 - y;
+    const iz = z + half;
+    if (!inGrid(ix, ly, iz)) return false;
+    return loose[index(ix, ly, iz)] === 1;
   }
 
   /** Grow the island: a ragged disc on top, grass over soil over stone, with deep crystal veins. */
   function generate() {
+    const random = createRandom(seed);
     cells.fill(AIR);
+    loose.fill(0);
     // One noise value per column, reused by every layer, keeps the rim's bays and headlands coherent.
     const rim = new Float32Array(size * size);
     for (let i = 0; i < rim.length; i += 1) rim[i] = (random() - 0.5) * 0.2;
@@ -55,6 +77,8 @@ export function createIsland(random) {
           let id = depth < 2 ? GRASS : STONE;
           if (depth >= 2 && random() < 0.04) id = CRYSTAL;
           cells[index(ix, ABOVE + depth, iz)] = id;
+          // Only the topmost layer is a surface block: the soil and stone below are interior.
+          loose[index(ix, ABOVE + depth, iz)] = depth === 0 ? 1 : 0;
         }
       }
     }
@@ -68,6 +92,7 @@ export function createIsland(random) {
       const tall = random() < 0.4 ? 2 : 1;
       for (let step = 1; step <= tall; step += 1) {
         cells[index(ix, ABOVE - step, iz)] = GRASS;
+        loose[index(ix, ABOVE - step, iz)] = 1;
       }
     }
 
@@ -94,6 +119,7 @@ export function createIsland(random) {
       const tall = random() < 0.55 ? 2 : 3;
       for (let step = 1; step <= tall; step += 1) {
         cells[index(spot.ix, ABOVE - step, spot.iz)] = WOOD;
+        loose[index(spot.ix, ABOVE - step, spot.iz)] = 1;
       }
     }
 
@@ -105,9 +131,11 @@ export function createIsland(random) {
           if (cellAt(deck.ix + dx, ABOVE, deck.iz + dz) !== GRASS) continue;
           if (cellAt(deck.ix + dx, ABOVE - 1, deck.iz + dz) !== AIR) continue;
           cells[index(deck.ix + dx, ABOVE - 1, deck.iz + dz)] = PLANK;
+          loose[index(deck.ix + dx, ABOVE - 1, deck.iz + dz)] = 1;
         }
       }
       cells[index(deck.ix, ABOVE - 1, deck.iz)] = PLANK;
+      loose[index(deck.ix, ABOVE - 1, deck.iz)] = 1;
     }
 
     // Crystal shards standing proud of the turf: visible targets, and each one scores when mined.
@@ -115,7 +143,11 @@ export function createIsland(random) {
       const spot = openColumn(0.7, 3);
       if (!spot) continue;
       cells[index(spot.ix, ABOVE - 1, spot.iz)] = CRYSTAL;
-      if (random() < 0.45) cells[index(spot.ix, ABOVE - 2, spot.iz)] = CRYSTAL;
+      loose[index(spot.ix, ABOVE - 1, spot.iz)] = 1;
+      if (random() < 0.45) {
+        cells[index(spot.ix, ABOVE - 2, spot.iz)] = CRYSTAL;
+        loose[index(spot.ix, ABOVE - 2, spot.iz)] = 1;
+      }
     }
   }
 
@@ -132,7 +164,13 @@ export function createIsland(random) {
   generate();
 
   return {
+    seed,
     size,
+    /** The generic grid view the mesh builder and world queries use. */
+    sizeX: size,
+    sizeZ: size,
+    originX: -half,
+    originZ: -half,
     thickness,
     height,
     /** The layer the grass surface sits in. */
@@ -146,5 +184,6 @@ export function createIsland(random) {
     setBlock,
     blockAt,
     solidAt,
+    isLoose,
   };
 }

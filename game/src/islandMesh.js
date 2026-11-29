@@ -1,10 +1,10 @@
-// Turns the island's block grid into one merged mesh: every face that touches air or open sky
-// becomes two triangles, with its own normal, a per-face shade, UVs into the generated block atlas
-// and the block's colour. One draw call, no per-block objects. `updateIslandMesh` rebuilds the
-// geometry in place after a block is mined or placed, keeping the material and textures.
+// Turns a pocket's block grid into one merged mesh: every face that touches air or open sky becomes
+// two triangles, with its own normal, a per-face shade, UVs into the generated block atlas and the
+// block's colour. One draw call per pocket, no per-block objects. `updateIslandMesh` rebuilds the
+// geometry in place after a block is mined or placed, keeping the material and textures. The island
+// and the islet share this builder; a grid only has to expose its origin, size, layers and cellAt.
 import THREE from './three.js';
 import { AIR } from './blocks.js';
-import { ISLAND } from './config.js';
 
 /** The six cube faces: the axis they face, their share of the light, and their corners in block space. */
 const FACES = [
@@ -24,10 +24,8 @@ function tint(ix, ly, iz) {
   return 0.88 + (h / 4294967295) * 0.12;
 }
 
-function buildGeometry(island, art) {
-  const { size } = ISLAND;
-  const half = size / 2;
-  const height = island.height;
+function buildGeometry(grid, art) {
+  const { sizeX, sizeZ, height, originX, originZ } = grid;
   const positions = [];
   const normals = [];
   const colors = [];
@@ -35,19 +33,19 @@ function buildGeometry(island, art) {
   const color = new THREE.Color();
 
   for (let ly = 0; ly < height; ly += 1) {
-    for (let iz = 0; iz < size; iz += 1) {
-      for (let ix = 0; ix < size; ix += 1) {
-        const id = island.cellAt(ix, ly, iz);
+    for (let iz = 0; iz < sizeZ; iz += 1) {
+      for (let ix = 0; ix < sizeX; ix += 1) {
+        const id = grid.cellAt(ix, ly, iz);
         if (id === AIR) continue;
-        // Block space is world space shifted so the island straddles the origin.
-        const ox = ix - half;
-        const oy = island.layerY(ly);
-        const oz = iz - half;
+        // Block space is world space shifted so the whole pocket sits where it belongs.
+        const ox = ix + originX;
+        const oy = grid.layerY(ly);
+        const oz = iz + originZ;
         const shade = tint(ix, ly, iz);
 
         for (const face of FACES) {
           const [nx, ny, nz] = face.axis;
-          if (island.cellAt(ix + nx, ly - ny, iz + nz) !== AIR) continue;
+          if (grid.cellAt(ix + nx, ly - ny, iz + nz) !== AIR) continue;
           color.setRGB(shade * face.shade, shade * face.shade, shade * face.shade);
           const [u0, v0, u1, v1] = art.uv(id, ny);
           const faceUv = [
@@ -91,15 +89,38 @@ function buildGeometry(island, art) {
   return geometry;
 }
 
-export function createIslandMesh(island, art) {
+/** A single loose block's cube, textured from the atlas: used while a block is falling. */
+export function createBlockGeometry(art, kind) {
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const uv = geometry.attributes.uv;
+  // BoxGeometry face order is +x, -x, +y, -y, +z, -z, four vertices each.
+  const axes = [0, 0, 1, -1, 0, 0];
+  for (let face = 0; face < 6; face += 1) {
+    const [u0, v0, u1, v1] = art.uv(kind, axes[face]);
+    const corners = [
+      [u0, v1],
+      [u1, v1],
+      [u0, v0],
+      [u1, v0],
+    ];
+    for (let k = 0; k < 4; k += 1) {
+      const at = face * 4 + k;
+      uv.setXY(at, corners[k][0], corners[k][1]);
+    }
+  }
+  uv.needsUpdate = true;
+  return geometry;
+}
+
+export function createIslandMesh(grid, art, name = 'island') {
   const material = new THREE.MeshLambertMaterial({ map: art.texture, vertexColors: true });
-  const mesh = new THREE.Mesh(buildGeometry(island, art), material);
-  mesh.name = 'island';
+  const mesh = new THREE.Mesh(buildGeometry(grid, art), material);
+  mesh.name = name;
   return mesh;
 }
 
 /** Swap in fresh geometry after the grid changed; the mesh, material and atlas stay. */
-export function updateIslandMesh(mesh, island, art) {
+export function updateIslandMesh(mesh, grid, art) {
   mesh.geometry.dispose();
-  mesh.geometry = buildGeometry(island, art);
+  mesh.geometry = buildGeometry(grid, art);
 }

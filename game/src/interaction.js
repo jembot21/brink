@@ -11,11 +11,11 @@ import { BUILD, PLAYER } from './config.js';
  * March a ray through the island grid and return the first solid cell, its entry face normal and the
  * distance, or null. Amanatides-Woo traversal: no triangles, no allocations per step.
  */
-export function raycastBlocks(island, origin, direction, maxDistance = BUILD.reach) {
+export function raycastBlocks(world, origin, direction, maxDistance = BUILD.reach) {
   let x = Math.floor(origin.x);
   let y = Math.floor(origin.y);
   let z = Math.floor(origin.z);
-  if (isSolid(island.blockAt(x, y, z))) {
+  if (isSolid(world.blockAt(x, y, z))) {
     return { x, y, z, nx: 0, ny: 0, nz: 0, distance: 0 };
   }
 
@@ -50,7 +50,7 @@ export function raycastBlocks(island, origin, direction, maxDistance = BUILD.rea
       normal = [0, 0, -stepZ];
     }
     if (distance > maxDistance) break;
-    if (isSolid(island.blockAt(x, y, z))) {
+    if (isSolid(world.blockAt(x, y, z))) {
       return { x, y, z, nx: normal[0], ny: normal[1], nz: normal[2], distance };
     }
   }
@@ -70,7 +70,7 @@ function overlapsPlayer(position, x, y, z) {
 }
 
 /** The block highlight, the crack overlay and the two edits that change the world. */
-export function createInteraction({ island, camera, scene, art, inventory, player, remesh }) {
+export function createInteraction({ world, camera, scene, art, inventory, player, remesh, onPlace = () => {} }) {
   const outline = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry(1.004, 1.004, 1.004)),
     new THREE.LineBasicMaterial({ color: 0xf3efe6, transparent: true, opacity: 0.55, depthWrite: false }),
@@ -125,11 +125,13 @@ export function createInteraction({ island, camera, scene, art, inventory, playe
     const x = hit.x + hit.nx;
     const y = hit.y + hit.ny;
     const z = hit.z + hit.nz;
-    if (!island.inBounds(x, y, z)) return false;
-    if (island.blockAt(x, y, z) !== AIR) return false;
+    if (!world.inBounds(x, y, z)) return false;
+    if (world.blockAt(x, y, z) !== AIR) return false;
     if (overlapsPlayer(player.position, x, y, z)) return false;
-    if (!island.setBlock(x, y, z, kind)) return false;
+    // Player-placed blocks are loose: they may crumble too, wherever they are.
+    if (!world.setBlock(x, y, z, kind, true)) return false;
     remesh();
+    onPlace(x, y, z, kind);
     return true;
   }
 
@@ -141,7 +143,7 @@ export function createInteraction({ island, camera, scene, art, inventory, playe
     placeTimer = Math.max(0, placeTimer - dt);
     stagedStage = -1;
     camera.getWorldDirection(direction);
-    const hit = raycastBlocks(island, camera.position, direction);
+    const hit = raycastBlocks(world, camera.position, direction);
 
     if (!hit) {
       target = null;
@@ -155,14 +157,14 @@ export function createInteraction({ island, camera, scene, art, inventory, playe
     showOutline(hit);
 
     if (mine) {
-      const kind = island.blockAt(hit.x, hit.y, hit.z);
+      const kind = world.blockAt(hit.x, hit.y, hit.z);
       const hardness = BLOCKS[kind]?.hardness ?? 1;
       progress += dt;
       const fraction = Math.min(1, progress / hardness);
       const stage = Math.min(BUILD.crackStages - 1, Math.floor(fraction * BUILD.crackStages));
       showCracks(hit, stage);
       if (fraction >= 1) {
-        island.setBlock(hit.x, hit.y, hit.z, AIR);
+        world.setBlock(hit.x, hit.y, hit.z, AIR);
         inventory.mined(kind);
         remesh();
         progress = 0;
@@ -181,6 +183,15 @@ export function createInteraction({ island, camera, scene, art, inventory, playe
     return hit;
   }
 
+  /** Forget the current target and any partial mining, for a fresh run. */
+  function reset() {
+    target = null;
+    progress = 0;
+    placeTimer = 0;
+    stagedStage = -1;
+    hide();
+  }
+
   /** Stage a crack overlay without the loop, for the play screenshot. */
   function preview(block, stage = 2) {
     target = block ? { ...block, nx: 0, ny: 1, nz: 0, distance: 0 } : null;
@@ -196,6 +207,7 @@ export function createInteraction({ island, camera, scene, art, inventory, playe
   return {
     update,
     preview,
+    reset,
     get target() {
       return target;
     },

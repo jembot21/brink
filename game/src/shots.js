@@ -1,103 +1,98 @@
 // The screenshot scenes behind ?shot=start|play|end. Each one puts the camera where that scene should
-// be seen from, sets the HUD and hotbar to match, and stages a crack on the block being mined in the
-// play scene. main paints two frames and sets window.__shotReady.
+// be seen from, sets the HUD, run tally and hotbar to match, and stages the twist: the play scene
+// stands on a short plank bridge toward the islet with a plank cracking; the end scene shows the lit
+// beacon with the WIN screen. main paints two frames and sets window.__shotReady.
 import THREE from './three.js';
 import { ISLAND } from './config.js';
 import { AIR, CRYSTAL, GRASS, PLANK, STONE, WOOD } from './blocks.js';
 
-/** The middle of the farthest solid grass block reached from the island's centre along +x. */
-function rimBlock(island) {
+/** The surface row whose east rim reaches farthest, so a bridge can leave from solid turf. */
+function bridgeRow(island) {
   const half = ISLAND.size / 2;
-  let best = null;
-  for (let ix = 0; ix < ISLAND.size; ix += 1) {
-    for (let iz = 0; iz < ISLAND.size; iz += 1) {
+  let best = { x: -Infinity, z: 0 };
+  for (let iz = 0; iz < ISLAND.size; iz += 1) {
+    const z = iz - half;
+    if (Math.abs(z) > 4) continue;
+    for (let ix = ISLAND.size - 1; ix >= 0; ix -= 1) {
       if (island.cellAt(ix, island.surfaceLayer, iz) === AIR) continue;
-      const x = ix - half + 0.5;
-      const z = iz - half + 0.5;
-      if (!best || x > best.x) best = { x, z };
+      const x = ix - half;
+      if (x > best.x) best = { x, z };
+      break;
     }
   }
   return best;
 }
 
-/** A crystal shard with open sky above it: what the play scene mines. */
-function surfaceCrystal(island) {
-  for (let ly = island.height - 1; ly >= 0; ly -= 1) {
-    const y = island.layerY(ly);
-    if (y < 0) continue;
-    for (let iz = 0; iz < ISLAND.size; iz += 1) {
-      for (let ix = 0; ix < ISLAND.size; ix += 1) {
-        if (island.cellAt(ix, ly, iz) !== CRYSTAL) continue;
-        if (island.cellAt(ix, ly - 1, iz) !== AIR) continue;
-        return { x: ix - ISLAND.size / 2, y, z: iz - ISLAND.size / 2 };
-      }
+/** Lay planks from the east rim toward the islet at ground level; returns where the bridge starts. */
+function layBridge(world, island) {
+  const row = bridgeRow(island);
+  const planks = [];
+  for (let x = row.x + 1; x < row.x + 10; x += 1) {
+    if (!world.inBounds(x, -1, row.z)) break;
+    if (world.solidAt(x, -1, row.z)) {
+      // Reached the islet's own rock: the bridge meets it.
+      break;
     }
+    world.setBlock(x, -1, row.z, PLANK, true);
+    planks.push({ x, y: -1, z: row.z });
   }
-  return null;
+  return { row, planks };
 }
 
-/** A footing `distance` blocks from the target, on grass with clear headroom. */
-function standNear(island, target, distance = 4) {
-  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
-  for (const [dx, dz] of dirs) {
-    const x = Math.floor(target.x) + dx * distance;
-    const z = Math.floor(target.z) + dz * distance;
-    if (!island.solidAt(x, -1, z)) continue;
-    if (island.solidAt(x, 0, z) || island.solidAt(x, 1, z) || island.solidAt(x, 2, z)) continue;
-    return { x: x + 0.5, z: z + 0.5 };
-  }
-  return { x: island.spawn.x, z: island.spawn.z };
-}
+export function stageShot(name, { camera, player, hud, world, island, interaction, inventory, crumble, run, beacon, remesh }) {
+  crumble.clearPreview();
 
-export function stageShot(name, { camera, player, hud, island, interaction, inventory }) {
   if (name === 'play') {
-    // Standing on the turf, mid-mine on a crystal shard, with a tally from the run so far.
-    const target = surfaceCrystal(island);
-    const stand = target ? standNear(island, target) : { x: island.spawn.x, z: island.spawn.z };
-    let yaw = 0;
-    let pitch = -0.24;
-    if (target) {
-      const tx = target.x + 0.5;
-      const ty = target.y + 0.5;
-      const tz = target.z + 0.5;
-      const dx = tx - stand.x;
-      const dz = tz - stand.z;
-      const horizontal = Math.max(0.001, Math.hypot(dx, dz));
-      yaw = Math.atan2(-dx, -dz);
-      pitch = Math.atan2(ty - (0.01 + 1.62), horizontal);
-    }
-    player.place(stand.x, 0.01, stand.z, yaw, pitch);
-    player.applyCamera(camera);
+    // On a plank bridge toward the islet, one plank ahead already splitting under the twist.
+    const { row, planks } = layBridge(world, island);
+    remesh();
+    const standing = planks[0] ?? { x: row.x, y: -1, z: row.z };
+    player.place(standing.x + 0.5, 0.02, standing.z + 0.5, -Math.PI / 2, -0.28);
+
+    // A little above and behind the boots, so the planks, the splitting board and the islet all read.
+    const focus = world.islet.beacon;
+    camera.position.set(standing.x + 0.5 - 2.2, 3.4, standing.z + 0.5 - 2.2);
+    camera.lookAt(new THREE.Vector3(focus.x, 1.0, focus.z));
+
+    const crack = planks[planks.length - 1];
+    if (crack) crumble.previewCrack(crack.x, crack.y, crack.z, 4);
+
     inventory.stage({
-      counts: { [GRASS]: 12, [WOOD]: 4, [STONE]: 9, [PLANK]: 6, [CRYSTAL]: 2 },
-      score: 100,
-      selected: 4,
+      counts: { [GRASS]: 9, [WOOD]: 3, [STONE]: 6, [PLANK]: 14, [CRYSTAL]: 2 },
+      score: 150,
+      selected: 3,
     });
-    if (target) interaction.preview(target, 3);
+    run.stage({ elapsed: 47, blocksPlaced: 18 });
+    interaction.preview(null);
     hud.showPlaying();
     return;
   }
 
   if (name === 'end') {
-    // On the last block before the drop, tipped over the edge and down into the void.
-    const rim = rimBlock(island);
-    player.place(rim.x - 2.5, 0.01, rim.z, -Math.PI / 2, -0.34);
-    player.applyCamera(camera);
+    // Standing on the islet before the beacon, the beacon lit, and the WIN screen over the scene.
+    player.place(18, 0.02, 2.6, Math.atan2(-(19.5 - 18), -(0.5 - 2.6)), -0.1);
+    // A wide view of the whole islet, the lit pillar and its beam.
+    camera.position.set(12.5, 6.8, 10.5);
+    camera.lookAt(new THREE.Vector3(19.5, 2.2, 0.5));
     inventory.stage({
-      counts: { [GRASS]: 7, [WOOD]: 2, [STONE]: 11, [PLANK]: 3, [CRYSTAL]: 1 },
-      score: 50,
-      selected: 0,
+      counts: { [GRASS]: 5, [WOOD]: 2, [STONE]: 8, [PLANK]: 11, [CRYSTAL]: 4 },
+      score: 200,
+      selected: 3,
     });
+    run.stage({ elapsed: 96, blocksPlaced: 26 });
+    beacon.setLit(true);
     interaction.preview(null);
-    hud.showPlaying('the void has no floor');
+    run.win();
     return;
   }
 
-  // 'start' (and any unknown name): an outside view of the whole island under the title card.
+  // 'start' (and any unknown name): the island and the islet under the title card.
   player.place(0.5, 0.01, 5.5, 0, 0);
-  camera.position.set(15, 5.5, 19);
-  camera.lookAt(new THREE.Vector3(0, -1.6, 0));
+  camera.position.set(3, 7, 26);
+  camera.lookAt(new THREE.Vector3(6, -2.5, 0));
   inventory.stage({ counts: { [GRASS]: 0, [WOOD]: 0, [STONE]: 0, [PLANK]: 0, [CRYSTAL]: 0 }, score: 0, selected: 0 });
+  run.stage({ elapsed: 0, blocksPlaced: 0 });
+  beacon.setLit(false);
   interaction.preview(null);
   hud.showTitle();
 }

@@ -43,12 +43,21 @@
   @keyframes breathe { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
 
   #status {
-    position: absolute; left: 1.6rem; top: 1.3rem; display: flex; align-items: baseline; gap: 0.7rem;
+    position: absolute; left: 1.6rem; top: 1.3rem; display: flex; align-items: baseline; gap: 1.4rem;
     padding: 0.5rem 0.9rem; background: var(--panel); border: 1px solid var(--line);
     border-radius: 3px; box-shadow: var(--shadow); text-shadow: var(--shadow);
   }
+  #status .stat { display: flex; align-items: baseline; gap: 0.45rem; }
   #status .status-label { font-size: 0.58rem; letter-spacing: 0.22em; color: var(--dim); }
-  #score { font-size: 1.35rem; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
+  #score, #run-time, #run-placed { font-size: 1.35rem; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
+  #run-time, #run-placed { font-size: 1.05rem; color: var(--ink); }
+
+  #goal {
+    position: absolute; left: 50%; top: 1.5rem; transform: translateX(-50%);
+    font-size: 0.66rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--dim);
+    text-shadow: var(--shadow); white-space: nowrap;
+  }
+  #goal strong { color: var(--ink); font-weight: 600; }
 
   #hotbar {
     position: absolute; left: 50%; bottom: 1.2rem; transform: translateX(-50%);
@@ -82,14 +91,69 @@
     font-size: 0.7rem; letter-spacing: 0.1em; color: var(--dim); text-shadow: var(--shadow);
     white-space: nowrap;
   }
+
+  /* The Fall and Win screens: dark bands top and bottom, the beacon still visible through the
+     middle. The card and the title sit on the bands, so the world keeps showing behind. */
+  #endscreen {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: space-between; padding: 7vh 1.5rem 6vh; text-align: center;
+    background: linear-gradient(180deg, rgba(6, 10, 18, 0.82), rgba(6, 10, 18, 0.32) 32%,
+      rgba(6, 10, 18, 0.1) 52%, rgba(6, 10, 18, 0.78));
+    pointer-events: auto; text-shadow: var(--shadow);
+  }
+  #endscreen .end-top { display: flex; flex-direction: column; align-items: center; gap: 0.7rem; }
+  #end-kicker {
+    font-size: 0.62rem; letter-spacing: 0.42em; padding: 0.3rem 0.9rem 0.3rem 1.1rem;
+    border: 1px solid var(--line); border-radius: 999px; color: var(--dim);
+  }
+  #endscreen.win #end-kicker { color: #b8fff2; border-color: rgba(126, 242, 220, 0.55); }
+  #end-title {
+    margin: 0; font-size: clamp(2rem, 5.6vw, 3.8rem); letter-spacing: 0.24em; padding-left: 0.24em;
+    font-weight: 600; color: var(--ink);
+  }
+  #endscreen.win #end-title { color: #d6fffa; text-shadow: 0 0 28px rgba(126, 242, 220, 0.55), var(--shadow); }
+  #end-sub { margin: 0; font-size: 0.78rem; letter-spacing: 0.14em; color: var(--dim); }
+  #end-card {
+    display: flex; flex-direction: column; align-items: center; gap: 1.1rem;
+    padding: 1.15rem 1.6rem 1.3rem; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 4px; box-shadow: var(--shadow);
+  }
+  #end-stats { display: flex; gap: 2rem; margin: 0; }
+  #end-stats .end-stat { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; }
+  #end-stats dt { font-size: 0.55rem; letter-spacing: 0.2em; color: var(--dim); }
+  #end-stats dd { margin: 0; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+  #end-restart {
+    font: inherit; font-size: 0.72rem; letter-spacing: 0.18em; text-transform: uppercase;
+    color: #0d1220; background: var(--ink); border: 1px solid var(--ink); border-radius: 3px;
+    padding: 0.55rem 1.5rem; cursor: pointer;
+  }
+  #end-restart:hover { background: #ffffff; }
+  #endscreen.win #end-restart { background: #b8fff2; border-color: #b8fff2; }
+  #endscreen.win #end-restart:hover { background: #e4fffb; }
 </style>
 </head>
 <body>
 <canvas id="scene" aria-label="BRINK: a floating voxel island to walk around, mine and build on"></canvas>
 <div id="hud">
   <div id="crosshair" class="gone"></div>
-  <div id="status" class="gone"><span class="status-label">SCORE</span><span id="score">0</span></div>
+  <div id="status" class="gone">
+    <div class="stat"><span class="status-label">SCORE</span><span id="score">0</span></div>
+    <div class="stat"><span class="status-label">TIME</span><span id="run-time">0:00</span></div>
+    <div class="stat"><span class="status-label">PLACED</span><span id="run-placed">0</span></div>
+  </div>
+  <p id="goal" class="gone">Reach the <strong>Beacon Islet</strong> and light the beacon</p>
   <div id="hotbar" class="gone"></div>
+  <div id="endscreen" class="gone">
+    <div class="end-top">
+      <span id="end-kicker">FALL</span>
+      <h2 id="end-title">the void takes you</h2>
+      <p id="end-sub"></p>
+    </div>
+    <div id="end-card">
+      <dl id="end-stats"></dl>
+      <button id="end-restart" type="button">Restart the run</button>
+    </div>
+  </div>
   <div id="title">
     <h1>BRINK</h1>
     <p class="tagline">a floating island at the edge of the void</p>

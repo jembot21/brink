@@ -1,13 +1,15 @@
 // The player: a first-person walker on the island. It owns a standing box, a velocity, and a yaw
 // and pitch; every step it walks, falls, jumps and stops against the island's solid blocks. It never
-// draws anything itself, `applyCamera` is how the view is handed to three.js.
+// draws anything itself, `applyCamera` is how the view is handed to three.js. Falling into the void
+// is not handled here: the run watches the player's height and ends the run, so the fall can be
+// shown rather than silently reset.
 import THREE from './three.js';
 import { PLAYER } from './config.js';
 
 const EPSILON = 1e-6;
 const HALF_PI = Math.PI / 2 - 0.01;
 
-export function createPlayer(island) {
+export function createPlayer(world) {
   const position = new THREE.Vector3();
   const velocity = new THREE.Vector3();
   let yaw = 0;
@@ -25,7 +27,7 @@ export function createPlayer(island) {
     for (let y = minY; y <= maxY; y += 1) {
       for (let z = minZ; z <= maxZ; z += 1) {
         for (let x = minX; x <= maxX; x += 1) {
-          if (island.solidAt(x, y, z)) return true;
+          if (world.solidAt(x, y, z)) return true;
         }
       }
     }
@@ -42,7 +44,7 @@ export function createPlayer(island) {
   }
 
   function reset() {
-    position.set(island.spawn.x, island.spawn.y, island.spawn.z);
+    position.set(world.spawn.x, world.spawn.y, world.spawn.z);
     velocity.set(0, 0, 0);
     yaw = 0;
     pitch = 0;
@@ -78,8 +80,6 @@ export function createPlayer(island) {
     } else if (velocity.y < 0) {
       grounded = false;
     }
-
-    if (position.y < PLAYER.voidY) reset();
   }
 
   /** Mouse movement in pixels, turning the head. */
