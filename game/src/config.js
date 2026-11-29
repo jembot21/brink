@@ -1,43 +1,43 @@
-// Every tuning number of Pocket Quarry in one place: the world's size, the blocks, the player's
-// body and speed, and how far it reaches. Tiles are the unit of length; seconds the unit of time.
+// Every tuning number of the game in one place: the island's size, the player's body and how it
+// moves, the fixed simulation step and the colours of the sky. Lengths are in metres (blocks),
+// times in seconds.
 
-/** The fixed simulation step, in seconds. */
-export const STEP = 1 / 60;
-/** The drawing surface, in pixels; the canvas is scaled to the window. */
-export const VIEW = { width: 1280, height: 720 };
-/** One tile on screen, in pixels. */
-export const TILE = 32;
-/** The world, in tiles. */
-export const WORLD = { width: 72, height: 44, surface: 14 };
-/** How many gems a world hides, and how many lava pools lie at its bottom. */
-export const GEMS = 6;
-export const LAVA_POOLS = 4;
-/** Every this many seconds each loose block with air under it falls one tile: the twist. */
-export const FALL_EVERY = 0.12;
+/** The fixed physics step. Input is sampled per frame; motion advances in steps this long. */
+export const STEP = 1 / 120;
 
-export const AIR = 0;
-export const GRASS = 1;
-export const DIRT = 2;
-export const STONE = 3;
-export const SAND = 4;
-export const GEM = 5;
-export const LAVA = 6;
-export const BEDROCK = 7;
+export const ISLAND = {
+  /** Blocks along each horizontal edge. */
+  size: 24,
+  /** Blocks from the grass down to the last stone layer. */
+  thickness: 5,
+  /** How much each deeper layer is pulled in from the rim, so the underside tapers to a point. */
+  taper: 0.105,
+};
 
-/** Each block kind: its name, its flat colour, whether it is solid, and whether it falls when nothing holds it. */
-export const BLOCKS = [
-  { name: 'Air', color: null, solid: false, loose: false },
-  { name: 'Grass', color: '#4f9a3a', solid: true, loose: false },
-  { name: 'Dirt', color: '#8a5a36', solid: true, loose: false },
-  { name: 'Stone', color: '#7b7f87', solid: true, loose: false },
-  { name: 'Sand', color: '#d8c27a', solid: true, loose: true },
-  { name: 'Gem', color: '#43d1e0', solid: true, loose: false },
-  { name: 'Lava', color: '#e2541c', solid: false, loose: false },
-  { name: 'Bedrock', color: '#2c2d33', solid: true, loose: false },
-];
+export const PLAYER = {
+  /** Half the width and depth of the standing box, and its height. */
+  halfWidth: 0.3,
+  height: 1.75,
+  /** Eye height above the feet. */
+  eye: 1.62,
+  speed: 5.4,
+  sprintSpeed: 8.6,
+  jump: 8.2,
+  gravity: 24,
+  /** Terminal downward speed, so a long fall stays sane. */
+  maxFall: 42,
+  /** Radians of view per pixel of mouse movement. */
+  sensitivity: 0.0024,
+  /** Distance below the island at which the player is put back on it. */
+  voidY: -32,
+};
 
-/** The blocks the player can place, in hotbar order (keys 1 to 3); grass digs out as dirt. */
-export const HOTBAR = [DIRT, SAND, STONE];
-
-export const PLAYER = { width: 0.75, height: 1.7, speed: 6, jump: 11.5, gravity: 32, reach: 4.5 };
-export const BEST_KEY = 'pocket-quarry-best';
+export const SKY = {
+  zenith: 0x2a4a7d,
+  horizon: 0xf6c79b,
+  /** What the sky falls to below the horizon: the void under the island. */
+  abyss: 0x0d1220,
+  fog: 0xcbb3a8,
+  fogNear: 80,
+  fogFar: 300,
+};

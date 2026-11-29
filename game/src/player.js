@@ -1,64 +1,124 @@
-// The digger: a box that walks, jumps and falls through the block grid, stopped by solid cells
-// on each axis in turn, and the reach test for which cell the mouse points at.
-import { LAVA, PLAYER } from './config.js';
+// The player: a first-person walker on the island. It owns a standing box, a velocity, and a yaw
+// and pitch; every step it walks, falls, jumps and stops against the island's solid blocks. It never
+// draws anything itself, `applyCamera` is how the view is handed to three.js.
+import THREE from './three.js';
+import { PLAYER } from './config.js';
 
-export function createPlayer(world) {
-  const body = { x: 0, y: 0, vx: 0, vy: 0, onGround: false, facing: 1 };
+const EPSILON = 1e-6;
+const HALF_PI = Math.PI / 2 - 0.01;
 
-  function spawn(x) {
-    body.x = x + 0.5 - PLAYER.width / 2;
-    body.y = world.topAt(x) - PLAYER.height - 0.01;
-    body.vx = 0;
-    body.vy = 0;
-  }
+export function createPlayer(island) {
+  const position = new THREE.Vector3();
+  const velocity = new THREE.Vector3();
+  let yaw = 0;
+  let pitch = 0;
+  let grounded = false;
 
-  function blocked(x, y) {
-    const x0 = Math.floor(x);
-    const x1 = Math.floor(x + PLAYER.width - 1e-4);
-    const y0 = Math.floor(y);
-    const y1 = Math.floor(y + PLAYER.height - 1e-4);
-    for (let cy = y0; cy <= y1; cy += 1) for (let cx = x0; cx <= x1; cx += 1) if (world.solid(cx, cy)) return true;
+  /** Does the standing box, placed at `at`, overlap a solid block? */
+  function blocked(at) {
+    const minX = Math.floor(at.x - PLAYER.halfWidth);
+    const maxX = Math.floor(at.x + PLAYER.halfWidth - EPSILON);
+    const minZ = Math.floor(at.z - PLAYER.halfWidth);
+    const maxZ = Math.floor(at.z + PLAYER.halfWidth - EPSILON);
+    const minY = Math.floor(at.y);
+    const maxY = Math.floor(at.y + PLAYER.height - EPSILON);
+    for (let y = minY; y <= maxY; y += 1) {
+      for (let z = minZ; z <= maxZ; z += 1) {
+        for (let x = minX; x <= maxX; x += 1) {
+          if (island.solidAt(x, y, z)) return true;
+        }
+      }
+    }
     return false;
   }
 
-  /** Advance one step with `move` (-1, 0, 1) and `jump`; returns true when the body touches lava. */
-  function update(dt, move, jump) {
-    body.vx = move * PLAYER.speed;
-    if (move !== 0) body.facing = move;
-    if (jump && body.onGround) body.vy = -PLAYER.jump;
-    body.vy = Math.min(body.vy + PLAYER.gravity * dt, 30);
+  /** Move along one axis, stopping at the first block. Returns true when something was in the way. */
+  function shift(axis, amount) {
+    if (amount === 0) return false;
+    position[axis] += amount;
+    if (!blocked(position)) return false;
+    position[axis] -= amount;
+    return true;
+  }
 
-    const nx = body.x + body.vx * dt;
-    if (!blocked(nx, body.y)) body.x = nx;
-    else body.vx = 0;
+  function reset() {
+    position.set(island.spawn.x, island.spawn.y, island.spawn.z);
+    velocity.set(0, 0, 0);
+    yaw = 0;
+    pitch = 0;
+    grounded = true;
+  }
 
-    const ny = body.y + body.vy * dt;
-    body.onGround = false;
-    if (!blocked(body.x, ny)) body.y = ny;
-    else {
-      if (body.vy > 0) {
-        body.y = Math.floor(ny + PLAYER.height) - PLAYER.height - 0.001;
-        body.onGround = true;
-      } else body.y = Math.ceil(ny);
-      body.vy = 0;
+  /** Advance one fixed step: walk, fall and jump. */
+  function step(dt, move = { forward: 0, right: 0, sprint: false }, jump = false) {
+    const speed = move.sprint ? PLAYER.sprintSpeed : PLAYER.speed;
+    const sin = Math.sin(yaw);
+    const cos = Math.cos(yaw);
+    let wishX = -sin * move.forward + cos * move.right;
+    let wishZ = -cos * move.forward - sin * move.right;
+    const length = Math.hypot(wishX, wishZ);
+    if (length > 1) {
+      wishX /= length;
+      wishZ /= length;
     }
-    if (blocked(body.x, body.y)) body.y -= 1; // a block fell onto the player: step up out of it
-    const fx = Math.floor(body.x + PLAYER.width / 2);
-    const fy = Math.floor(body.y + PLAYER.height - 0.2);
-    return world.get(fx, fy) === LAVA || world.get(fx, fy + 1) === LAVA;
+    velocity.x = wishX * speed;
+    velocity.z = wishZ * speed;
+    velocity.y = Math.max(velocity.y - PLAYER.gravity * dt, -PLAYER.maxFall);
+
+    if (jump && grounded) {
+      velocity.y = PLAYER.jump;
+      grounded = false;
+    }
+
+    if (shift('x', velocity.x * dt)) velocity.x = 0;
+    if (shift('z', velocity.z * dt)) velocity.z = 0;
+    if (shift('y', velocity.y * dt)) {
+      if (velocity.y < 0) grounded = true;
+      velocity.y = 0;
+    } else if (velocity.y < 0) {
+      grounded = false;
+    }
+
+    if (position.y < PLAYER.voidY) reset();
   }
 
-  /** Whether a cell is within reach of the player's middle. */
-  function reaches(cx, cy) {
-    const mx = body.x + PLAYER.width / 2;
-    const my = body.y + PLAYER.height / 2;
-    return Math.hypot(cx + 0.5 - mx, cy + 0.5 - my) <= PLAYER.reach;
+  /** Mouse movement in pixels, turning the head. */
+  function look(dx, dy) {
+    yaw -= dx * PLAYER.sensitivity;
+    pitch = Math.max(-HALF_PI, Math.min(HALF_PI, pitch - dy * PLAYER.sensitivity));
   }
 
-  /** Whether a cell overlaps the player's box (no placing a block inside yourself). */
-  function overlaps(cx, cy) {
-    return cx + 1 > body.x && cx < body.x + PLAYER.width && cy + 1 > body.y && cy < body.y + PLAYER.height;
+  /** Put the eye at the head and point the view where the player looks. */
+  function applyCamera(camera) {
+    camera.position.set(position.x, position.y + PLAYER.eye, position.z);
+    camera.rotation.set(pitch, yaw, 0);
   }
 
-  return { body, spawn, update, reaches, overlaps };
+  reset();
+
+  return {
+    position,
+    velocity,
+    get grounded() {
+      return grounded;
+    },
+    get yaw() {
+      return yaw;
+    },
+    get pitch() {
+      return pitch;
+    },
+    reset,
+    step,
+    look,
+    applyCamera,
+    /** Drop the player somewhere on the island and face them; used by the screenshot scenes. */
+    place(x, y, z, faceYaw, facePitch) {
+      position.set(x, y, z);
+      velocity.set(0, 0, 0);
+      yaw = faceYaw;
+      pitch = facePitch;
+      grounded = true;
+    },
+  };
 }

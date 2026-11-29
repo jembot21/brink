@@ -3,14 +3,61 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pocket Quarry</title>
+<title>BRINK — a floating island in the void</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #11141b; }
-  #game { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; touch-action: none; }
+  :root {
+    --ink: #f3efe6;
+    --dim: rgba(243, 239, 230, 0.62);
+    --shadow: 0 2px 18px rgba(8, 12, 22, 0.55);
+  }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #131a2b; }
+  body { font-family: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace; color: var(--ink); }
+  #scene { position: fixed; inset: 0; display: block; width: 100%; height: 100%; }
+
+  /* The HUD never takes the mouse: clicks go to the canvas underneath to grab pointer lock. */
+  #hud { position: fixed; inset: 0; pointer-events: none; user-select: none; }
+  .gone { display: none !important; }
+
+  #crosshair {
+    position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
+    border-radius: 50%; background: rgba(243, 239, 230, 0.8);
+    box-shadow: 0 0 0 1px rgba(15, 20, 32, 0.55);
+  }
+
+  #title {
+    position: absolute; left: 50%; top: 24%; transform: translate(-50%, -50%);
+    text-align: center; padding: 2.4rem 3.2rem; text-shadow: var(--shadow);
+  }
+  #title h1 {
+    margin: 0; font-size: clamp(2.8rem, 9vw, 6rem); letter-spacing: 0.32em; font-weight: 600;
+    padding-left: 0.32em; color: var(--ink);
+  }
+  #title .tagline { margin: 0.6rem 0 0; color: var(--dim); letter-spacing: 0.18em; font-size: 0.8rem; }
+  #title .prompt {
+    margin: 2rem 0 0; font-size: 0.85rem; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--ink); animation: breathe 2.6s ease-in-out infinite;
+  }
+  @keyframes breathe { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+
+  #hint {
+    position: absolute; left: 50%; bottom: 1.4rem; transform: translateX(-50%);
+    font-size: 0.72rem; letter-spacing: 0.12em; color: var(--dim); text-shadow: var(--shadow);
+    white-space: nowrap;
+  }
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Pocket Quarry: dig through the block ground, place blocks and bring up six gems"></canvas>
+<canvas id="scene" aria-label="BRINK: a floating voxel island to walk around"></canvas>
+<div id="hud">
+  <div id="crosshair" class="gone"></div>
+  <div id="title">
+    <h1>BRINK</h1>
+    <p class="tagline">a floating island at the edge of the void</p>
+    <p id="prompt" class="prompt">click to step onto the island</p>
+  </div>
+  <p id="hint" class="gone"></p>
+</div>
+<script src="./vendor/three.min.js"></script>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>
