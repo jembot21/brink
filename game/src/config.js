@@ -10,8 +10,19 @@ export const ISLAND = {
   size: 24,
   /** Blocks from the grass down to the last stone layer. */
   thickness: 5,
+  /** Empty block layers kept above the surface, for mounds, features and anything the player builds. */
+  headroom: 8,
   /** How much each deeper layer is pulled in from the rim, so the underside tapers to a point. */
   taper: 0.105,
+};
+
+export const BUILD = {
+  /** How far the mining and placing ray reaches, in blocks. */
+  reach: 6,
+  /** Seconds between two blocks placed while the right button stays down. */
+  placeCooldown: 0.2,
+  /** Crack overlays the targeted face steps through before the block breaks. */
+  crackStages: 5,
 };
 
 export const PLAYER = {

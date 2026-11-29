@@ -1,15 +1,13 @@
-// The island itself: a block grid grown from the seed, plus the queries the player's feet need.
-// A 24 x 24 footprint, a few layers deep, its underside pulled in on every layer so it ends in a
-// point, and a handful of low mounds on top. Coordinates here are block coordinates: `x` in
-// [-size/2, size/2), `y` with 0 the level the grass makes with, one block per unit, `z` the same span.
+// The island itself: a block grid grown from the seed, plus the queries the player's feet and the
+// mining ray need. A 24 x 24 footprint, a few layers deep, its underside pulled in on every layer so
+// it ends in a point, low mounds on top, wood stumps, a small plank deck and crystal shards standing
+// on the turf. Coordinates here are block coordinates: `x` in [-size/2, size/2), `y` with 0 the level
+// the grass makes with, one block per unit, `z` the same span.
 import { ISLAND } from './config.js';
-import { AIR, CRYSTAL, MOSS, PEAT, SLATE, isSolid } from './blocks.js';
-
-/** Empty layers kept above the surface, so mounds (and later, built blocks) have somewhere to go. */
-const ABOVE = 2;
+import { AIR, CRYSTAL, GRASS, PLANK, STONE, WOOD, isSolid } from './blocks.js';
 
 export function createIsland(random) {
-  const { size, thickness, taper } = ISLAND;
+  const { size, thickness, taper, headroom: ABOVE } = ISLAND;
   const half = size / 2;
   const height = thickness + ABOVE;
   // Layer 0 is the highest possible cell; the grass surface is layer ABOVE.
@@ -26,7 +24,22 @@ export function createIsland(random) {
     return inGrid(ix, ly, iz) ? cells[index(ix, ly, iz)] : AIR;
   }
 
-  /** Grow the island: a ragged disc on top, narrowing with depth, moss over peat over stone. */
+  /** Whether integer block coordinates are inside the grid a placed block could occupy. */
+  function inBounds(x, y, z) {
+    return inGrid(x + half, ABOVE - 1 - y, z + half);
+  }
+
+  /** Place or clear a block. Returns false when the cell lies outside the grid. */
+  function setBlock(x, y, z, id) {
+    const ix = x + half;
+    const ly = ABOVE - 1 - y;
+    const iz = z + half;
+    if (!inGrid(ix, ly, iz)) return false;
+    cells[index(ix, ly, iz)] = id;
+    return true;
+  }
+
+  /** Grow the island: a ragged disc on top, grass over soil over stone, with deep crystal veins. */
   function generate() {
     cells.fill(AIR);
     // One noise value per column, reused by every layer, keeps the rim's bays and headlands coherent.
@@ -39,23 +52,70 @@ export function createIsland(random) {
         const radius = reach(ix, iz);
         for (let depth = 0; depth < thickness; depth += 1) {
           if (radius > 1 - depth * taper) continue;
-          let id = depth === 0 ? MOSS : depth < 3 ? PEAT : SLATE;
+          let id = depth < 2 ? GRASS : STONE;
           if (depth >= 2 && random() < 0.04) id = CRYSTAL;
           cells[index(ix, ABOVE + depth, iz)] = id;
         }
       }
     }
 
-    // Low mounds: one or two blocks of moss standing above the surface, well inside the rim.
+    // Low mounds: one or two blocks of turf standing above the surface, well inside the rim.
     for (let mound = 0; mound < 12; mound += 1) {
       const ix = 2 + Math.floor(random() * (size - 4));
       const iz = 2 + Math.floor(random() * (size - 4));
       if (reach(ix, iz) > 0.72) continue;
-      if (cellAt(ix, ABOVE, iz) !== MOSS) continue;
+      if (cellAt(ix, ABOVE, iz) !== GRASS) continue;
       const tall = random() < 0.4 ? 2 : 1;
       for (let step = 1; step <= tall; step += 1) {
-        cells[index(ix, ABOVE - step, iz)] = step === tall ? MOSS : PEAT;
+        cells[index(ix, ABOVE - step, iz)] = GRASS;
       }
+    }
+
+    /** A random column inside the rim whose surface is grass and whose top cells are open. */
+    function openColumn(maxReach = 0.68, clearance = 2) {
+      for (let tryIndex = 0; tryIndex < 40; tryIndex += 1) {
+        const ix = 2 + Math.floor(random() * (size - 4));
+        const iz = 2 + Math.floor(random() * (size - 4));
+        if (reach(ix, iz) > maxReach) continue;
+        if (cellAt(ix, ABOVE, iz) !== GRASS) continue;
+        let clear = true;
+        for (let step = 1; step <= clearance; step += 1) {
+          if (cellAt(ix, ABOVE - step, iz) !== AIR) clear = false;
+        }
+        if (clear) return { ix, iz };
+      }
+      return null;
+    }
+
+    // Wood stumps: short logs standing on the turf, so wood can be mined, not only placed.
+    for (let stump = 0; stump < 4; stump += 1) {
+      const spot = openColumn(0.68, 3);
+      if (!spot) continue;
+      const tall = random() < 0.55 ? 2 : 3;
+      for (let step = 1; step <= tall; step += 1) {
+        cells[index(spot.ix, ABOVE - step, spot.iz)] = WOOD;
+      }
+    }
+
+    // A small abandoned plank deck: a landmark, and the only source of planks to mine.
+    const deck = openColumn(0.6, 2);
+    if (deck) {
+      for (let dx = 0; dx < 2; dx += 1) {
+        for (let dz = 0; dz < 2; dz += 1) {
+          if (cellAt(deck.ix + dx, ABOVE, deck.iz + dz) !== GRASS) continue;
+          if (cellAt(deck.ix + dx, ABOVE - 1, deck.iz + dz) !== AIR) continue;
+          cells[index(deck.ix + dx, ABOVE - 1, deck.iz + dz)] = PLANK;
+        }
+      }
+      cells[index(deck.ix, ABOVE - 1, deck.iz)] = PLANK;
+    }
+
+    // Crystal shards standing proud of the turf: visible targets, and each one scores when mined.
+    for (let shard = 0; shard < 9; shard += 1) {
+      const spot = openColumn(0.7, 3);
+      if (!spot) continue;
+      cells[index(spot.ix, ABOVE - 1, spot.iz)] = CRYSTAL;
+      if (random() < 0.45) cells[index(spot.ix, ABOVE - 2, spot.iz)] = CRYSTAL;
     }
   }
 
@@ -82,6 +142,8 @@ export function createIsland(random) {
     generate,
     layerY,
     cellAt,
+    inBounds,
+    setBlock,
     blockAt,
     solidAt,
   };
