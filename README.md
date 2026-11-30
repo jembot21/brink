@@ -18,7 +18,7 @@ The HUD's **ISLAND** meter is the honest scoreboard of the twist: the percentage
 
 ## The goal and the economy
 
-- **Win** by reaching the Beacon Islet and touching the crystal pillar. The beacon beams, the WIN screen comes up, and the run time, score, blocks placed and crystals banked are tallied.
+- **Win** by reaching the Beacon Islet and touching the crystal pillar. The beacon ignites with a one-shot flare: a glow pulse and a ring racing out from the pillar, a ring of rising sparks, and the beam brightening and thickening as it catches over about a second. Then it beams steady, the WIN screen comes up, and the run time, score, blocks placed and crystals banked are tallied.
 - **Lose** by dropping into the void below the island.
 - **Crystals are the twist's currency.** A crystal block scores **+50** when mined. Banking one also **shores up the rim**: every crack countdown within eight blocks of the player is reset, and the HUD flashes **RIM SHORED UP**. The crack overlays vanish, the timers start over, and the edge buys you another few seconds. Crystals are scattered as shards on the island's turf, stand in a cluster beside the islet's pillar, and can be mined, carried and placed like any other block.
 - **The clock** runs from the first click until win or fall. Pausing stops the clock, the player and the crumble together, so looking away is not a way to cheat the timer.
@@ -69,7 +69,7 @@ Everything lives under `game/`, as static files with no build step.
 | `src/config.js` | Every tuning number: island size, player body and speed, crumble waits and crack time, shore radius, islet geometry, sky colours. |
 | `src/blocks.js` | The block palette: five kinds, hardness, crystal score, hotbar order. |
 | `src/island.js` | The island grid grown from the seed: ragged disc, tapered underside, mounds, wood stumps, a plank deck, crystal shards, and the loose/solid queries. |
-| `src/islet.js` | The Beacon Islet grid and its beacon visual (pillar, beam, glow, light). |
+| `src/islet.js` | The Beacon Islet grid and its beacon visual (pillar, beam, glow, light, and the one-shot ignition flare). |
 | `src/world.js` | One continuous world over both grids: block lookup, bounds, placement, loose test. |
 | `src/islandMesh.js` | Turns a block grid into face-culled geometry; rebuilds only when the world changes. |
 | `src/textures.js` | Paints every block face, the crack atlas and the hotbar icons at runtime. |

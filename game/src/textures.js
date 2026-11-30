@@ -260,8 +260,9 @@ function paintCracks(ctx) {
     ctx.rect(0, 0, CRACK_SIZE, CRACK_SIZE);
     ctx.clip();
     const count = Math.round(segments.length * ((stage + 1) / 5));
-    ctx.strokeStyle = 'rgba(12, 14, 20, 0.78)';
-    ctx.lineWidth = 1.4;
+    // Thick and dark on purpose: the crack has to read on a block at thumbnail size.
+    ctx.strokeStyle = 'rgba(8, 10, 15, 0.92)';
+    ctx.lineWidth = 2.4;
     ctx.lineCap = 'square';
     for (let i = 0; i < count; i += 1) {
       const points = segments[i];
@@ -271,8 +272,8 @@ function paintCracks(ctx) {
       ctx.stroke();
     }
     if (stage >= 2) {
-      ctx.strokeStyle = 'rgba(240, 235, 220, 0.22)';
-      ctx.lineWidth = 0.8;
+      ctx.strokeStyle = 'rgba(240, 235, 220, 0.3)';
+      ctx.lineWidth = 1.1;
       for (let i = 0; i < count; i += 3) {
         const points = segments[i];
         ctx.beginPath();

@@ -45,7 +45,7 @@ export function createCrumble({ world, scene, art, seed, onFall = () => {}, onCr
     new THREE.PointsMaterial({
       map: dotTexture('rgba(255, 244, 226, 0.95)', 'rgba(226, 196, 158, 0.4)'),
       color: 0xe8d6bd,
-      size: 0.55,
+      size: 0.64,
       transparent: true,
       opacity: 0.85,
       depthWrite: false,
@@ -319,7 +319,7 @@ export function createCrumble({ world, scene, art, seed, onFall = () => {}, onCr
     mesh.position.y -= drop;
     mesh.rotation.set(0.42, 0.2, 0.68);
     mesh.userData.vy = 0;
-    spawnDust(mesh.position.x, mesh.position.y + 0.35, mesh.position.z, 34);
+    spawnDust(mesh.position.x, mesh.position.y + 0.35, mesh.position.z, 44);
     return mesh;
   }
 

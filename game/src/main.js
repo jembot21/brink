@@ -138,7 +138,9 @@ let run = createRun({
   remesh,
   onEnd(kind) {
     if (kind === 'win') {
+      // The beacon catches: the flare fires once here, on the real WIN path.
       beacon.setLit(true);
+      beacon.ignite();
       sound.win();
     } else {
       sound.lose();
@@ -146,7 +148,7 @@ let run = createRun({
     if (document.pointerLockElement) document.exitPointerLock();
   },
   onRestart() {
-    beacon.setLit(false);
+    beacon.reset();
     shake.amount = 0;
     paused = false;
     active = false;
@@ -239,6 +241,8 @@ function runGame() {
 
     // The sky keeps breathing while the run is held, but the clock and the crumble do not.
     dressing.update(frameTime);
+    // The beacon's ignition flare plays out over the end screen, so it keeps its own clock.
+    beacon.update(frameTime);
 
     // A fall, a win, a pause or a released mouse freezes the run: the clock and the crumble wait.
     if (run.state !== 'running' || paused || !active) {

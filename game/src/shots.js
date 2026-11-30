@@ -1,10 +1,21 @@
 // The screenshot scenes behind ?shot=start|play|end. Each one puts the camera where that scene should
-// be seen from, sets the HUD, run tally and hotbar to match, and stages the twist: the play scene
-// stands on a short plank bridge toward the islet with a plank cracking; the end scene shows the lit
-// beacon with the WIN screen. main paints two frames and sets window.__shotReady.
+// be seen from, sets the HUD, run tally and hotbar to match, and stages the twist: the play scene is
+// the run's endgame — the island down to a quarter of its surface, two blocks mid-fall, and a player
+// on a bridge that stops two planks short of the islet; the end scene shows the WIN screen with the
+// beacon's ignition flare held partway through. main paints two frames and sets window.__shotReady.
 import THREE from './three.js';
 import { ISLAND } from './config.js';
 import { AIR, CRYSTAL, GRASS, PLANK, STONE, WOOD } from './blocks.js';
+
+/** The eastmost solid surface block in one row, or null where the row is all void. */
+function eastEdge(island, z) {
+  const half = ISLAND.size / 2;
+  const iz = z + half;
+  for (let ix = ISLAND.size - 1; ix >= 0; ix -= 1) {
+    if (island.cellAt(ix, island.surfaceLayer, iz) !== AIR) return ix - half;
+  }
+  return null;
+}
 
 /** The surface row whose east rim reaches farthest, so a bridge can leave from solid turf. */
 function bridgeRow(island) {
@@ -23,8 +34,8 @@ function bridgeRow(island) {
   return best;
 }
 
-/** Remove the outermost half of the island's loose blocks, as a long run under the twist would. */
-function eatRim(world, island) {
+/** Remove the outermost `fraction` of the island's loose blocks, as a long run under the twist would. */
+function eatRim(world, island, fraction = 0.5) {
   const half = ISLAND.size / 2;
   const cells = [];
   for (let ly = 0; ly < island.height; ly += 1) {
@@ -40,7 +51,7 @@ function eatRim(world, island) {
     }
   }
   cells.sort((a, b) => b.d - a.d);
-  const remove = Math.floor(cells.length / 2);
+  const remove = Math.floor(cells.length * fraction);
   for (let i = 0; i < remove; i += 1) world.setBlock(cells[i].x, cells[i].y, cells[i].z, AIR);
   return remove;
 }
@@ -82,11 +93,21 @@ function nearRim(island, x) {
   return null;
 }
 
+/** How many planks span the gap from this row's east edge to the islet's own rock. */
+function bridgeSpan(world, row) {
+  let span = 0;
+  for (let x = row.x + 1; x < row.x + 64; x += 1) {
+    if (!world.inBounds(x, -1, row.z)) break;
+    if (world.solidAt(x, -1, row.z)) break;
+    span += 1;
+  }
+  return span;
+}
+
 /** Lay planks from the east rim toward the islet at ground level; returns where the bridge starts. */
-function layBridge(world, island, maxPlanks = 10) {
-  const row = bridgeRow(island);
+function layBridge(world, island, plankCount = 10, row = bridgeRow(island)) {
   const planks = [];
-  for (let x = row.x + 1; x < row.x + maxPlanks + 1; x += 1) {
+  for (let x = row.x + 1; x < row.x + plankCount + 1; x += 1) {
     if (!world.inBounds(x, -1, row.z)) break;
     if (world.solidAt(x, -1, row.z)) {
       // Reached the islet's own rock: the bridge meets it.
@@ -102,49 +123,51 @@ export function stageShot(name, { camera, player, hud, world, island, interactio
   crumble.clearPreview();
 
   if (name === 'play') {
-    // A late run: the outer half of the loose surface is already gone, so the integrity meter sits
-    // near half and the near rim is eaten well in from where it started.
-    eatRim(world, island);
+    // The run's endgame: the outermost 72% of the loose surface is gone, so the integrity meter
+    // reads around 30% in its red band and the rim has eaten in almost to the last few blocks.
+    eatRim(world, island, 0.72);
 
-    // A plank bridge half-built toward the islet: five planks out, then a gap of open sky.
-    const { row, planks } = layBridge(world, island, 5);
+    // A bridge from what is left of the east rim, on the islet's own south flank so the last gap
+    // reads clean against the void, and stopping two planks short of the islet's rock.
+    const row = { x: eastEdge(island, 2) ?? 0, z: 2 };
+    const span = bridgeSpan(world, row);
+    const planksWanted = Math.max(4, span - 2);
+    const { planks } = layBridge(world, island, planksWanted, row);
 
-    // Cracked blocks along the new near rim, facing the camera, so they read against the void.
-    const edge = edgeLoose(island, (x, y, z) => z > 3 && y >= -1);
-    edge.sort((a, b) => a.x - b.x);
-    const cracks = [
-      edge[Math.floor(edge.length * 0.2)],
-      edge[Math.floor(edge.length * 0.45)],
-      edge[Math.floor(edge.length * 0.7)],
-    ].filter(Boolean);
+    // Cracked blocks along the new rim nearest the camera, so they read against the void.
+    const edge = edgeLoose(island, (x, y, z) => z >= row.z && y >= -1);
+    edge.sort((a, b) => Math.hypot(a.x - row.x, a.z - row.z) - Math.hypot(b.x - row.x, b.z - row.z));
+    const cracks = [edge[Math.floor(edge.length * 0.25)], edge[Math.floor(edge.length * 0.6)]].filter(Boolean);
     for (const spot of cracks) crumble.previewCrack(spot.x, spot.y, spot.z, 3 + (cracks.indexOf(spot) % 2));
 
-    // One block is caught mid-tumble in the open gap past the broken bridge end, its dust hanging
-    // against the dark of the void where a still frame can read it.
-    crumble.previewFall(row.x + 6, -2.4, row.z + 0.4, GRASS, 0.3);
+    // Two blocks let go at once, both silhouetted against the void: one in the gap just past the
+    // bridge's end, one tearing off the bridge itself, dust hanging over the drop beneath each.
+    const last = planks[planks.length - 1] ?? { x: row.x, y: -1, z: row.z };
+    crumble.previewFall(last.x + 1.4, -1.9, last.z + 0.3, GRASS, 0.45);
+    // The second is a plank tearing off the bridge itself, a few spans back and a little lower, so
+    // the two chunks hang apart in the void.
+    crumble.previewFall(last.x - 3.2, -2.6, last.z + 0.5, PLANK, 0.4);
 
     remesh();
-    const standing = planks[0] ?? { x: row.x, y: -1, z: row.z };
-    player.place(standing.x + 0.5, 0.02, standing.z + 0.5, -Math.PI / 2, -0.28);
+    // Standing at the broken end of the bridge, the plank under their boots giving way.
+    const standing = planks[planks.length - 1] ?? { x: row.x, y: -1, z: row.z };
+    player.place(standing.x + 0.5, 0.02, standing.z + 0.5, -Math.PI / 2, -0.2);
+    crumble.previewCrack(standing.x, standing.y, standing.z, 4);
+    const behind = planks[planks.length - 2];
+    if (behind) crumble.previewCrack(behind.x, behind.y, behind.z, 2);
 
-    // Out over the void south of the eaten rim, looking north-east: the broken edge and its cracks
-    // fill the foreground, the half-built bridge crosses to the right, and the islet and beam rise
-    // clear above the tally and the integrity bar.
-    const focus = world.islet.beacon;
-    camera.position.set(standing.x + 3.5, 6.4, standing.z + 13);
-    camera.lookAt(new THREE.Vector3(focus.x - 4.5, 0.8, focus.z - 1.5));
-
-    // The planks at the player's boots and at the broken far end are giving way too.
-    if (planks[0]) crumble.previewCrack(planks[0].x, planks[0].y, planks[0].z, 3);
-    const last = planks[planks.length - 1];
-    if (last) crumble.previewCrack(last.x, last.y, last.z, 4);
+    // Out over the void south of the eaten rim, looking north-east along the bridge: the cracked
+    // planks underfoot fill the foreground, the last two planks of open sky stand between the
+    // player and the islet, and the beam rises clear on the right.
+    camera.position.set(standing.x + 1.1, 4.9, standing.z + 11.9);
+    camera.lookAt(new THREE.Vector3(world.islet.beacon.x - 3.3, 1.1, standing.z + 0.4));
 
     inventory.stage({
-      counts: { [GRASS]: 9, [WOOD]: 3, [STONE]: 6, [PLANK]: 14, [CRYSTAL]: 2 },
-      score: 150,
+      counts: { [GRASS]: 4, [WOOD]: 2, [STONE]: 3, [PLANK]: 5, [CRYSTAL]: 1 },
+      score: 250,
       selected: 3,
     });
-    run.stage({ elapsed: 63, blocksPlaced: 21 });
+    run.stage({ elapsed: 78, blocksPlaced: 30 });
     interaction.preview(null);
     hud.showPlaying();
     return;
@@ -166,6 +189,9 @@ export function stageShot(name, { camera, player, hud, world, island, interactio
     beacon.setLit(true);
     interaction.preview(null);
     run.win();
+    // run.win() fires the ignition flare on the real WIN path; hold it partway through so the shot
+    // catches the pulse at full spread and the beam still catching.
+    beacon.update(0.4);
     return;
   }
 
