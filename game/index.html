@@ -28,8 +28,8 @@
   }
 
   #title {
-    position: absolute; left: 50%; top: 23%; transform: translate(-50%, -50%);
-    text-align: center; padding: 2.4rem 3.2rem; text-shadow: var(--shadow);
+    position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%);
+    text-align: center; padding: 1.6rem 3.2rem; text-shadow: var(--shadow);
   }
   #title h1 {
     margin: 0; font-size: clamp(4rem, 12.5vw, 9rem); letter-spacing: 0.1em; font-weight: 800;
@@ -50,8 +50,43 @@
 
   /* The cover layout: the start screenshot carries the title, the hook and the goal line only.
      A soft top shade keeps the type legible over the dusk sky. */
-  #hud.cover #status, #hud.cover #hotbar, #hud.cover #prompt { display: none; }
-  #hud.cover #title { top: 26%; }
+  /* The briefing below the title: the twist, the real controls, the true counts and the best run. */
+  #brief { display: flex; flex-direction: column; align-items: center; gap: 0.7rem; margin-top: 1.2rem; }
+  #twist {
+    width: min(600px, 88vw); padding: 0.75rem 1.1rem 0.9rem; text-align: left;
+    background: rgba(13, 18, 32, 0.66); border: 1px solid rgba(243, 239, 230, 0.28);
+    border-radius: 4px; box-shadow: var(--shadow); backdrop-filter: blur(3px);
+  }
+  #twist h2 {
+    margin: 0 0 0.42rem; font-size: 0.58rem; letter-spacing: 0.34em; font-weight: 600;
+    color: #ffd39a;
+  }
+  #twist ol { margin: 0; padding-left: 1.35rem; display: flex; flex-direction: column; gap: 0.26rem; }
+  #twist li { font-size: 0.78rem; line-height: 1.34; letter-spacing: 0.02em; color: rgba(255, 246, 232, 0.94); }
+  #twist li::marker { color: #9bf7e0; }
+  #controls {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 0.28rem 0.85rem;
+    width: min(660px, 90vw); font-size: 0.62rem; letter-spacing: 0.08em; color: var(--dim);
+  }
+  #controls span { white-space: nowrap; }
+  #controls kbd {
+    font: inherit; font-size: 0.6rem; letter-spacing: 0.1em; color: var(--ink);
+    padding: 0.1rem 0.34rem; border: 1px solid rgba(243, 239, 230, 0.32); border-radius: 3px;
+    background: rgba(243, 239, 230, 0.08);
+  }
+  #brief-meta {
+    display: flex; flex-wrap: nowrap; justify-content: center; align-items: baseline; gap: 0.35rem 1.5rem;
+    width: max-content; max-width: 94vw; padding: 0.38rem 0.9rem; background: rgba(13, 18, 32, 0.7);
+    border: 1px solid var(--line); border-radius: 3px; box-shadow: var(--shadow);
+  }
+  #content-line, #best-line {
+    margin: 0; font-size: 0.62rem; letter-spacing: 0.19em; text-transform: uppercase;
+    color: var(--dim); white-space: nowrap;
+  }
+  #best-line { color: rgba(255, 224, 170, 0.92); }
+
+  #hud.cover #status, #hud.cover #hotbar, #hud.cover #prompt, #hud.cover #integrity { display: none; }
+  #hud.cover #title { top: 40%; }
   #hud.cover::before {
     content: ""; position: absolute; left: 0; right: 0; top: 0; height: 46%; pointer-events: none;
     background: linear-gradient(180deg, rgba(7, 10, 19, 0.55), rgba(7, 10, 19, 0.16) 58%,
@@ -97,6 +132,43 @@
   #status .status-label { font-size: 0.58rem; letter-spacing: 0.22em; color: var(--dim); }
   #score, #run-time, #run-placed { font-size: 1.35rem; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
   #run-time, #run-placed { font-size: 1.05rem; color: var(--ink); }
+
+  /* Island integrity: a labelled bar under the tally. It drains and reddens as the rim falls. */
+  #integrity {
+    position: absolute; left: 1.6rem; top: 4.45rem; width: 198px; padding: 0.4rem 0.7rem 0.5rem;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 3px;
+    box-shadow: var(--shadow); text-shadow: var(--shadow);
+  }
+  #integrity .integrity-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.6rem; }
+  #integrity .integrity-label { font-size: 0.56rem; letter-spacing: 0.24em; color: var(--dim); }
+  #integrity-value { font-size: 0.98rem; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
+  #integrity .integrity-track {
+    margin-top: 0.32rem; height: 7px; border-radius: 2px; background: rgba(8, 12, 22, 0.62);
+    border: 1px solid rgba(243, 239, 230, 0.16); overflow: hidden;
+  }
+  #integrity-fill {
+    height: 100%; width: 100%; background: linear-gradient(90deg, #3fc9ae, #9bf7e0);
+    transition: width 0.3s ease, background 0.3s ease;
+  }
+  #integrity.warn #integrity-fill { background: linear-gradient(90deg, #d08a3a, #ffc46b); }
+  #integrity.critical #integrity-fill { background: linear-gradient(90deg, #c2452c, #ff7a5c); }
+  #integrity.warn #integrity-value { color: #ffd191; }
+  #integrity.critical #integrity-value { color: #ff9a7e; }
+
+  /* A brief centre flash when a crystal is banked: the rim is shored up. */
+  #flash {
+    position: absolute; left: 50%; top: 26%; transform: translateX(-50%);
+    font-size: clamp(0.9rem, 2.1vw, 1.32rem); letter-spacing: 0.34em; padding-left: 0.34em;
+    color: #b8fff2; text-shadow: 0 0 22px rgba(126, 242, 220, 0.6), var(--shadow);
+    white-space: nowrap; opacity: 0;
+  }
+  #flash.show { animation: flash-in 1.7s ease-out forwards; }
+  @keyframes flash-in {
+    0% { opacity: 0; transform: translateX(-50%) translateY(6px); }
+    12% { opacity: 1; transform: translateX(-50%) translateY(0); }
+    72% { opacity: 1; }
+    100% { opacity: 0; }
+  }
 
   #goal {
     position: absolute; left: 50%; top: 1.5rem; transform: translateX(-50%);
@@ -187,6 +259,11 @@
     <div class="stat"><span class="status-label">TIME</span><span id="run-time">0:00</span></div>
     <div class="stat"><span class="status-label">PLACED</span><span id="run-placed">0</span></div>
   </div>
+  <div id="integrity" class="gone">
+    <div class="integrity-head"><span class="integrity-label">ISLAND</span><span id="integrity-value">100%</span></div>
+    <div class="integrity-track"><div id="integrity-fill"></div></div>
+  </div>
+  <div id="flash" class="gone" aria-live="polite">RIM SHORED UP</div>
   <p id="goal" class="gone">Reach the <strong>Beacon Islet</strong> and light the beacon</p>
   <div id="hotbar" class="gone"></div>
   <div id="endscreen" class="gone">
@@ -214,6 +291,31 @@
   <div id="title">
     <h1>BRINK</h1>
     <p class="hook">The island crumbles. Reach the beacon.</p>
+    <div id="brief">
+      <section id="twist">
+        <h2>THE TWIST</h2>
+        <ol>
+          <li>The rim crumbles inward on a clock: loose blocks crack, then fall, and the ground under you can go.</li>
+          <li>Bank a crystal and the rim is shored up: every crack countdown near you resets.</li>
+          <li>Reach the Beacon Islet and light the beacon before the island falls.</li>
+        </ol>
+      </section>
+      <div id="controls">
+        <span><kbd>WASD</kbd> move</span>
+        <span><kbd>mouse</kbd> look</span>
+        <span><kbd>hold LMB</kbd> mine</span>
+        <span><kbd>RMB</kbd> place</span>
+        <span><kbd>1-5</kbd>/<kbd>wheel</kbd> pick block</span>
+        <span><kbd>Space</kbd> jump</span>
+        <span><kbd>Shift</kbd> sprint</span>
+        <span><kbd>M</kbd> mute</span>
+        <span><kbd>Esc</kbd> pause</span>
+      </div>
+      <div id="brief-meta">
+        <p id="content-line">5 BLOCK KINDS · 9 CRYSTAL SHARDS · TWO ISLANDS · ONE BEACON</p>
+        <p id="best-line">BEST —</p>
+      </div>
+    </div>
     <p id="prompt" class="prompt">click to step onto the island</p>
   </div>
   <p id="hint" class="gone"></p>

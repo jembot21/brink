@@ -53,6 +53,22 @@ const inventory = createInventory();
 const hud = createHud(document, art);
 hud.bind(inventory);
 
+/** How many crystal shards stand on the island's turf: the count the title screen states. */
+function countCrystalShards() {
+  let shards = 0;
+  for (let iz = 0; iz < island.sizeZ; iz += 1) {
+    for (let ix = 0; ix < island.sizeX; ix += 1) {
+      if (island.cellAt(ix, island.surfaceLayer - 1, iz) === CRYSTAL) shards += 1;
+    }
+  }
+  return shards;
+}
+
+hud.setContent(
+  `${HOTBAR.length} BLOCK KINDS · ${countCrystalShards()} CRYSTAL SHARDS ON THE ISLAND · TWO ISLANDS · ONE BEACON`,
+);
+hud.setIntegrity(100);
+
 function remesh() {
   updateIslandMesh(islandMesh, island, art);
   updateIslandMesh(isletMesh, islet, art);
@@ -99,7 +115,17 @@ const interaction = createInteraction({
     sound.place();
   },
   onMine: () => sound.mine(),
-  onBreak: (kind) => (kind === CRYSTAL ? sound.chime() : sound.break()),
+  onBreak(kind) {
+    if (kind !== CRYSTAL) {
+      sound.break();
+      return;
+    }
+    // Banking a crystal buys time: the crack countdowns around the player start over.
+    sound.chime();
+    crumble.shoreUp(player.position);
+    hud.flash('RIM SHORED UP');
+    hud.setIntegrity(crumble.integrity);
+  },
 });
 
 let run = createRun({
@@ -174,6 +200,7 @@ function markShotReady() {
 
 function runShot(name) {
   stageShot(name, { camera, player, hud, world, island, interaction, inventory, crumble, run, beacon, remesh });
+  hud.setIntegrity(crumble.integrity);
   let painted = 0;
   function paint() {
     renderer.render(scene, camera);
@@ -244,6 +271,7 @@ function runGame() {
       place: input.takePlace(),
     });
     crumble.update(dt);
+    hud.setIntegrity(crumble.integrity);
     run.update(dt);
     renderer.render(scene, camera);
   }

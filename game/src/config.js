@@ -39,6 +39,8 @@ export const CRUMBLE = {
   /** Distance from the player within which a falling block shakes the view. */
   shakeRange: 11,
   shakeStrength: 0.16,
+  /** How close to the player a banked crystal shores the rim: every waiting crack inside is reset. */
+  shoreRadius: 8,
 };
 
 /** The Beacon Islet: a small floating shelf east of the island, its pile, and the light above it. */

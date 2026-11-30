@@ -2,12 +2,15 @@
 // on it, or anything the player places) with air directly beneath it is exposed: after a seeded
 // delay it starts cracking, then lets go and tumbles into the sky. Removing it exposes the blocks
 // above, so an edge eats inward a block at a time. Interior soil and stone are not loose and never
-// fall. A small pool of crack overlays draws the blocks that are currently giving way.
+// fall. A small pool of crack overlays draws the blocks that are currently giving way, a burst of
+// dust hangs where each one lets go, and the island's integrity is measured against a snapshot of
+// its loose blocks taken at the start of the run.
 import THREE from './three.js';
 import { AIR } from './blocks.js';
 import { BUILD, CRUMBLE, PLAYER } from './config.js';
 import { createRandom } from './random.js';
 import { createBlockGeometry } from './islandMesh.js';
+import { dotTexture } from './skyDressing.js';
 
 const CRACK_STAGES = BUILD.crackStages;
 const key = (x, y, z) => `${x},${y},${z}`;
@@ -27,6 +30,63 @@ export function createCrumble({ world, scene, art, seed, onFall = () => {}, onCr
   const falling = [];
   const fallGeometry = new Map();
   const fallMaterial = new THREE.MeshLambertMaterial({ map: art.texture });
+
+  // The fall dust: one Points cloud reused by every burst. A particle gets a short life and a small
+  // velocity when a block lets go, so the still frame shows a puff hanging off the broken edge.
+  const DUST_MAX = 260;
+  const dustPositions = new Float32Array(DUST_MAX * 3);
+  const dustVelocity = new Float32Array(DUST_MAX * 3);
+  const dustLife = new Float32Array(DUST_MAX);
+  for (let i = 0; i < DUST_MAX; i += 1) dustPositions[i * 3 + 1] = -9999;
+  const dustGeometry = new THREE.BufferGeometry();
+  dustGeometry.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
+  const dustPoints = new THREE.Points(
+    dustGeometry,
+    new THREE.PointsMaterial({
+      map: dotTexture('rgba(255, 244, 226, 0.95)', 'rgba(226, 196, 158, 0.4)'),
+      color: 0xe8d6bd,
+      size: 0.55,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  dustPoints.name = 'fall-dust';
+  dustPoints.frustumCulled = false;
+  scene.add(dustPoints);
+  let dustCursor = 0;
+  let dustAlive = 0;
+
+  // Integrity is measured against the loose blocks standing when the run started: how much of the
+  // original surface is still there. Placed blocks and mined blocks do not move the total.
+  const baseline = [];
+  function captureBaseline() {
+    baseline.length = 0;
+    const island = world.island;
+    for (let ly = 0; ly < island.height; ly += 1) {
+      const y = island.layerY(ly);
+      for (let iz = 0; iz < island.sizeZ; iz += 1) {
+        const z = iz + island.originZ;
+        for (let ix = 0; ix < island.sizeX; ix += 1) {
+          const x = ix + island.originX;
+          if (island.blockAt(x, y, z) === AIR) continue;
+          if (!island.isLoose(x, y, z)) continue;
+          baseline.push(x, y, z);
+        }
+      }
+    }
+  }
+
+  function integrity() {
+    const total = baseline.length / 3;
+    if (total === 0) return 100;
+    let standing = 0;
+    for (let i = 0; i < baseline.length; i += 3) {
+      if (world.blockAt(baseline[i], baseline[i + 1], baseline[i + 2]) !== AIR) standing += 1;
+    }
+    return Math.round((standing / total) * 100);
+  }
 
   for (let i = 0; i < CRUMBLE.crackPool; i += 1) {
     const texture = art.crackTexture.clone();
@@ -92,12 +152,71 @@ export function createCrumble({ world, scene, art, seed, onFall = () => {}, onCr
     return world.solidAt(x, y - 1, z) === false;
   }
 
+  function spawnDust(x, y, z, count = 26) {
+    for (let n = 0; n < count; n += 1) {
+      const i = dustCursor;
+      dustCursor = (dustCursor + 1) % DUST_MAX;
+      if (dustLife[i] <= 0) dustAlive += 1;
+      dustLife[i] = 0.45 + random() * 0.6;
+      const at = i * 3;
+      dustPositions[at] = x + (random() - 0.5) * 0.9;
+      dustPositions[at + 1] = y + (random() - 0.5) * 0.9;
+      dustPositions[at + 2] = z + (random() - 0.5) * 0.9;
+      dustVelocity[at] = (random() - 0.5) * 1.9;
+      dustVelocity[at + 1] = random() * 1.6 + 0.2;
+      dustVelocity[at + 2] = (random() - 0.5) * 1.9;
+    }
+    dustGeometry.attributes.position.needsUpdate = true;
+  }
+
+  /** Drift the live dust particles, sink them and park the spent ones far below the camera. */
+  function updateDust(dt) {
+    if (dustAlive === 0) return;
+    for (let i = 0; i < DUST_MAX; i += 1) {
+      if (dustLife[i] <= 0) continue;
+      dustLife[i] -= dt;
+      if (dustLife[i] <= 0) {
+        dustPositions[i * 3 + 1] = -9999;
+        dustAlive -= 1;
+        continue;
+      }
+      const at = i * 3;
+      dustVelocity[at + 1] -= 3.4 * dt;
+      dustPositions[at] += dustVelocity[at] * dt;
+      dustPositions[at + 1] += dustVelocity[at + 1] * dt;
+      dustPositions[at + 2] += dustVelocity[at + 2] * dt;
+    }
+    dustGeometry.attributes.position.needsUpdate = true;
+  }
+
+  /**
+   * Bank a crystal: every waiting crack countdown within `radius` of the player restarts, so the rim
+   * holds a little longer. Returns how many blocks were shored up.
+   */
+  function shoreUp(center, radius = CRUMBLE.shoreRadius) {
+    let shored = 0;
+    for (const timer of timers.values()) {
+      const dx = timer.x + 0.5 - center.x;
+      const dy = timer.y + 0.5 - center.y;
+      const dz = timer.z + 0.5 - center.z;
+      if (Math.hypot(dx, dy, dz) > radius) continue;
+      timer.age = 0;
+      timer.cracking = false;
+      timer.lastStage = -1;
+      timer.wait = CRUMBLE.waitMin + random() * (CRUMBLE.waitMax - CRUMBLE.waitMin);
+      releaseOverlay(timer.x, timer.y, timer.z);
+      shored += 1;
+    }
+    return shored;
+  }
+
   function drop(timer) {
     const { x, y, z, kind } = timer;
     world.setBlock(x, y, z, AIR);
     timers.delete(key(x, y, z));
     releaseOverlay(x, y, z);
     spawnFalling(x, y, z, kind);
+    spawnDust(x + 0.5, y + 0.25, z + 0.5);
     onFall(x, y, z);
   }
 
@@ -183,6 +302,7 @@ export function createCrumble({ world, scene, art, seed, onFall = () => {}, onCr
       }
     }
 
+    updateDust(dt);
     if (changed) onRemesh();
   }
 
@@ -192,13 +312,14 @@ export function createCrumble({ world, scene, art, seed, onFall = () => {}, onCr
     takeOverlay(x, y, z, stage);
   }
 
-  /** Stage a block caught mid-tumble, frozen where it fell, for the cover screenshot. */
+  /** Stage a block caught mid-tumble with its dust burst, frozen where it fell, for a screenshot. */
   function previewFall(x, y, z, kind, drop = 0.85) {
     spawnFalling(x, y, z, kind);
     const mesh = falling[falling.length - 1];
     mesh.position.y -= drop;
     mesh.rotation.set(0.42, 0.2, 0.68);
     mesh.userData.vy = 0;
+    spawnDust(mesh.position.x, mesh.position.y + 0.35, mesh.position.z, 34);
     return mesh;
   }
 
@@ -220,7 +341,16 @@ export function createCrumble({ world, scene, art, seed, onFall = () => {}, onCr
     staged.clear();
     for (const mesh of falling) scene.remove(mesh);
     falling.length = 0;
+    for (let i = 0; i < DUST_MAX; i += 1) {
+      dustLife[i] = 0;
+      dustPositions[i * 3 + 1] = -9999;
+    }
+    dustAlive = 0;
+    dustGeometry.attributes.position.needsUpdate = true;
+    captureBaseline();
   }
+
+  captureBaseline();
 
   return {
     update,
@@ -228,6 +358,17 @@ export function createCrumble({ world, scene, art, seed, onFall = () => {}, onCr
     previewFall,
     clearPreview,
     reset,
+    shoreUp,
+    /** The percentage of the loose surface standing when the run started. */
+    get integrity() {
+      return integrity();
+    },
+    get dustAlive() {
+      return dustAlive;
+    },
+    get baselineCount() {
+      return baseline.length / 3;
+    },
     /** The crack stage of a block that is giving way, or -1 while it waits. For tests and staging. */
     stageAt(x, y, z) {
       const timer = timers.get(key(x, y, z));

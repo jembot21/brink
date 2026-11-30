@@ -5,8 +5,8 @@
 import THREE from './three.js';
 import { SKY } from './config.js';
 
-/** A soft round dot, painted once: the sun's disc and every mote in the air share it. */
-function dotTexture(inner, outer) {
+/** A soft round dot, painted once: the sun's disc, every mote and the fall dust share it. */
+export function dotTexture(inner, outer) {
   const canvas = document.createElement('canvas');
   canvas.width = 64;
   canvas.height = 64;

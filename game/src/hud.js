@@ -1,7 +1,20 @@
-// The HUD: the title card, the crosshair, the run tally, the goal line, the hotbar and the two end
-// screens. It builds the five slots from the block palette and the generated icons, formats the
-// clock and the Fall/Win tally, and only reads the run state; the game state lives elsewhere.
+// The HUD: the title card and its briefing, the crosshair, the run tally, the island's integrity
+// meter, the goal line, the hotbar and the two end screens. It builds the five slots from the block
+// palette and the generated icons, formats the clock and the Fall/Win tally, remembers the player's
+// best run in localStorage, and only reads the run state; the game state lives elsewhere.
 import { BLOCKS, HOTBAR } from './blocks.js';
+
+const BEST_KEY = 'brink.best.v1';
+
+/** The stored best run, or null when nothing has finished yet. */
+function loadBest() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(BEST_KEY) ?? 'null');
+    return stored && typeof stored === 'object' ? stored : null;
+  } catch {
+    return null;
+  }
+}
 
 /** `m:ss`, or `m:ss.d` when a tenth is wanted. */
 export function formatTime(seconds) {
@@ -45,6 +58,16 @@ export function createHud(doc = document, art) {
   const pause = doc.getElementById('pause');
   const pauseResume = doc.getElementById('pause-resume');
   const pauseRestart = doc.getElementById('pause-restart');
+  const integrity = doc.getElementById('integrity');
+  const integrityValue = doc.getElementById('integrity-value');
+  const integrityFill = doc.getElementById('integrity-fill');
+  const flashEl = doc.getElementById('flash');
+  const contentLine = doc.getElementById('content-line');
+  const bestLine = doc.getElementById('best-line');
+
+  let best = loadBest();
+  let flashTimer = 0;
+  let shownIntegrity = -1;
 
   const slots = HOTBAR.map((kind, index) => {
     const slot = doc.createElement('div');
@@ -78,6 +101,18 @@ export function createHud(doc = document, art) {
   let resumeHandler = null;
   let pauseRestartHandler = null;
 
+  /** The BEST line: the fastest WIN time, else the best score, else a dash. */
+  function renderBest() {
+    if (!bestLine) return;
+    if (best && typeof best.winTime === 'number') {
+      bestLine.textContent = `BEST ${formatTime(best.winTime)} WIN`;
+    } else if (best && typeof best.score === 'number' && best.score > 0) {
+      bestLine.textContent = `BEST ${best.score} PTS`;
+    } else {
+      bestLine.textContent = 'BEST —';
+    }
+  }
+
   function refresh() {
     if (!inventory) return;
     scoreEl.textContent = String(inventory.score);
@@ -99,6 +134,62 @@ export function createHud(doc = document, art) {
   });
 
   return {
+    /** The island's integrity as a percentage: the label, the bar's fill and its warming colour. */
+    setIntegrity(percent) {
+      const value = Math.max(0, Math.min(100, Math.round(percent)));
+      if (value === shownIntegrity) return;
+      shownIntegrity = value;
+      integrityValue.textContent = `${value}%`;
+      integrityFill.style.width = `${value}%`;
+      integrity.classList.toggle('critical', value < 30);
+      integrity.classList.toggle('warn', value >= 30 && value < 60);
+    },
+    /** The real counts of the game, stated on the title screen. */
+    setContent(text) {
+      if (contentLine) contentLine.textContent = text;
+    },
+    /** A brief centre flash, e.g. when a crystal shores the rim up. */
+    flash(text, ms = 1700) {
+      if (!flashEl) return;
+      flashEl.textContent = text;
+      flashEl.classList.remove('gone');
+      flashEl.classList.remove('show');
+      // Restart the animation even when a second crystal lands mid-flash.
+      void flashEl.offsetWidth;
+      flashEl.classList.add('show');
+      clearTimeout(flashTimer);
+      flashTimer = setTimeout(() => {
+        flashEl.classList.remove('show');
+        flashEl.classList.add('gone');
+      }, ms);
+    },
+    /**
+     * Remember a finished run: the fastest WIN and the best score are kept in localStorage, so the
+     * title screen can show the player's best. A FALL that beats no record changes nothing.
+     */
+    recordBest(kind, stats = {}) {
+      const next = { ...(best ?? {}) };
+      let changed = false;
+      if (typeof stats.score === 'number' && stats.score > (next.score ?? 0)) {
+        next.score = stats.score;
+        changed = true;
+      }
+      if (kind === 'win' && typeof stats.time === 'number' && (typeof next.winTime !== 'number' || stats.time < next.winTime)) {
+        next.winTime = stats.time;
+        changed = true;
+      }
+      if (!changed) {
+        renderBest();
+        return;
+      }
+      best = next;
+      try {
+        localStorage.setItem(BEST_KEY, JSON.stringify(best));
+      } catch {
+        // A browser that refuses storage still gets the line for this session.
+      }
+      renderBest();
+    },
     /** Watch one inventory: every change repaints the score, counts and selected slot. */
     bind(next) {
       inventory = next;
@@ -119,8 +210,12 @@ export function createHud(doc = document, art) {
       hint.classList.add('gone');
       goal.classList.remove('gone');
       status.classList.remove('gone');
+      integrity.classList.remove('gone');
       hotbar.classList.remove('gone');
+      endscreen.classList.add('gone');
       pause.classList.add('gone');
+      flashEl.classList.add('gone');
+      renderBest();
       refresh();
     },
     /** The start screenshot's layout: the title and the goal line, without the empty run tally. */
@@ -137,9 +232,11 @@ export function createHud(doc = document, art) {
       hint.classList.remove('gone');
       goal.classList.remove('gone');
       status.classList.remove('gone');
+      integrity.classList.remove('gone');
       hotbar.classList.remove('gone');
       endscreen.classList.add('gone');
       pause.classList.add('gone');
+      flashEl.classList.add('gone');
       refresh();
     },
     /** Paused mid-run: the world holds still behind a card with Resume and Restart. */
@@ -149,8 +246,10 @@ export function createHud(doc = document, art) {
       hint.classList.add('gone');
       goal.classList.add('gone');
       status.classList.add('gone');
+      integrity.classList.add('gone');
       hotbar.classList.add('gone');
       endscreen.classList.add('gone');
+      flashEl.classList.add('gone');
       pause.classList.remove('gone');
     },
     hidePause() {
@@ -193,8 +292,10 @@ export function createHud(doc = document, art) {
       hint.classList.add('gone');
       goal.classList.add('gone');
       status.classList.add('gone');
+      integrity.classList.add('gone');
       hotbar.classList.add('gone');
       pause.classList.add('gone');
+      flashEl.classList.add('gone');
       endscreen.classList.remove('gone');
       refresh();
     },

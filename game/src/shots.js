@@ -23,6 +23,54 @@ function bridgeRow(island) {
   return best;
 }
 
+/** Remove the outermost half of the island's loose blocks, as a long run under the twist would. */
+function eatRim(world, island) {
+  const half = ISLAND.size / 2;
+  const cells = [];
+  for (let ly = 0; ly < island.height; ly += 1) {
+    const y = island.layerY(ly);
+    for (let iz = 0; iz < island.sizeZ; iz += 1) {
+      const z = iz + island.originZ;
+      for (let ix = 0; ix < island.sizeX; ix += 1) {
+        const x = ix + island.originX;
+        if (!island.isLoose(x, y, z)) continue;
+        if (island.blockAt(x, y, z) === AIR) continue;
+        cells.push({ x, y, z, d: Math.hypot((x + 0.5) / half, (z + 0.5) / half) });
+      }
+    }
+  }
+  cells.sort((a, b) => b.d - a.d);
+  const remove = Math.floor(cells.length / 2);
+  for (let i = 0; i < remove; i += 1) world.setBlock(cells[i].x, cells[i].y, cells[i].z, AIR);
+  return remove;
+}
+
+/** Loose blocks at the new edge (an empty horizontal neighbour), optionally filtered. */
+function edgeLoose(island, keep = () => true) {
+  const found = [];
+  const dirs = [
+    [1, 0, 0],
+    [-1, 0, 0],
+    [0, 0, 1],
+    [0, 0, -1],
+  ];
+  for (let ly = 0; ly < island.height; ly += 1) {
+    const y = island.layerY(ly);
+    for (let iz = 0; iz < island.sizeZ; iz += 1) {
+      const z = iz + island.originZ;
+      for (let ix = 0; ix < island.sizeX; ix += 1) {
+        const x = ix + island.originX;
+        if (!island.isLoose(x, y, z)) continue;
+        if (island.blockAt(x, y, z) === AIR) continue;
+        if (!keep(x, y, z)) continue;
+        const open = dirs.some(([dx, dy, dz]) => island.blockAt(x + dx, y + dy, z + dz) === AIR);
+        if (open) found.push({ x, y, z });
+      }
+    }
+  }
+  return found;
+}
+
 /** The surface block nearest the camera (+z) in one column, or null over the void. */
 function nearRim(island, x) {
   const half = ISLAND.size / 2;
@@ -35,10 +83,10 @@ function nearRim(island, x) {
 }
 
 /** Lay planks from the east rim toward the islet at ground level; returns where the bridge starts. */
-function layBridge(world, island) {
+function layBridge(world, island, maxPlanks = 10) {
   const row = bridgeRow(island);
   const planks = [];
-  for (let x = row.x + 1; x < row.x + 10; x += 1) {
+  for (let x = row.x + 1; x < row.x + maxPlanks + 1; x += 1) {
     if (!world.inBounds(x, -1, row.z)) break;
     if (world.solidAt(x, -1, row.z)) {
       // Reached the islet's own rock: the bridge meets it.
@@ -54,29 +102,49 @@ export function stageShot(name, { camera, player, hud, world, island, interactio
   crumble.clearPreview();
 
   if (name === 'play') {
-    // On a plank bridge toward the islet, one plank ahead already splitting under the twist.
-    const { row, planks } = layBridge(world, island);
+    // A late run: the outer half of the loose surface is already gone, so the integrity meter sits
+    // near half and the near rim is eaten well in from where it started.
+    eatRim(world, island);
+
+    // A plank bridge half-built toward the islet: five planks out, then a gap of open sky.
+    const { row, planks } = layBridge(world, island, 5);
+
+    // Cracked blocks along the new near rim, facing the camera, so they read against the void.
+    const edge = edgeLoose(island, (x, y, z) => z > 3 && y >= -1);
+    edge.sort((a, b) => a.x - b.x);
+    const cracks = [
+      edge[Math.floor(edge.length * 0.2)],
+      edge[Math.floor(edge.length * 0.45)],
+      edge[Math.floor(edge.length * 0.7)],
+    ].filter(Boolean);
+    for (const spot of cracks) crumble.previewCrack(spot.x, spot.y, spot.z, 3 + (cracks.indexOf(spot) % 2));
+
+    // One block is caught mid-tumble in the open gap past the broken bridge end, its dust hanging
+    // against the dark of the void where a still frame can read it.
+    crumble.previewFall(row.x + 6, -2.4, row.z + 0.4, GRASS, 0.3);
+
     remesh();
     const standing = planks[0] ?? { x: row.x, y: -1, z: row.z };
     player.place(standing.x + 0.5, 0.02, standing.z + 0.5, -Math.PI / 2, -0.28);
 
-    // High enough and far enough back that the island rim, the whole plank bridge and the islet
-    // with its beam all sit in one frame.
+    // Out over the void south of the eaten rim, looking north-east: the broken edge and its cracks
+    // fill the foreground, the half-built bridge crosses to the right, and the islet and beam rise
+    // clear above the tally and the integrity bar.
     const focus = world.islet.beacon;
-    camera.position.set(standing.x + 0.5 - 4, 5.4, standing.z + 0.5 - 3.7);
-    camera.lookAt(new THREE.Vector3(focus.x, 1.4, focus.z));
+    camera.position.set(standing.x + 3.5, 6.4, standing.z + 13);
+    camera.lookAt(new THREE.Vector3(focus.x - 4.5, 0.8, focus.z - 1.5));
 
-    // The plank at the player's boots is already splitting, and so is the far end of the bridge.
-    const crack = planks[planks.length - 1];
-    if (crack) crumble.previewCrack(crack.x, crack.y, crack.z, 4);
+    // The planks at the player's boots and at the broken far end are giving way too.
     if (planks[0]) crumble.previewCrack(planks[0].x, planks[0].y, planks[0].z, 3);
+    const last = planks[planks.length - 1];
+    if (last) crumble.previewCrack(last.x, last.y, last.z, 4);
 
     inventory.stage({
       counts: { [GRASS]: 9, [WOOD]: 3, [STONE]: 6, [PLANK]: 14, [CRYSTAL]: 2 },
       score: 150,
       selected: 3,
     });
-    run.stage({ elapsed: 47, blocksPlaced: 18 });
+    run.stage({ elapsed: 63, blocksPlaced: 21 });
     interaction.preview(null);
     hud.showPlaying();
     return;

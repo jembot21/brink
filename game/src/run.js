@@ -26,14 +26,18 @@ export function createRun({ world, player, inventory, hud, crumble, interaction,
   function fall() {
     if (state !== 'running') return;
     state = 'fall';
-    hud.showEnd('fall', tally());
+    const stats = tally();
+    hud.recordBest('fall', stats);
+    hud.showEnd('fall', stats);
     onEnd('fall');
   }
 
   function win() {
     if (state !== 'running') return;
     state = 'win';
-    hud.showEnd('win', tally());
+    const stats = tally();
+    hud.recordBest('win', stats);
+    hud.showEnd('win', stats);
     onEnd('win');
   }
 
@@ -68,6 +72,7 @@ export function createRun({ world, player, inventory, hud, crumble, interaction,
     state = 'running';
     hud.hideEnd();
     hud.setRun({ time: 0, placed: 0 });
+    hud.setIntegrity(crumble.integrity);
     hud.showTitle('click to step onto the island');
     onRestart();
   }
